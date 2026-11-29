@@ -8,9 +8,10 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError, OperationalError
 from starlette.exceptions import HTTPException
 
-from .api import auth
+from .api import attachments, auth, expenses, fleet
 from .config import Settings
 from .db import make_engine
+from .storage import LocalStorageService
 
 
 def create_app(settings: Settings | None = None):
@@ -26,10 +27,12 @@ def create_app(settings: Settings | None = None):
 
     app = FastAPI(title="FleetOps · 智慧车队", version="1.0.0", lifespan=lifespan)
     app.state.settings = settings
+    app.state.storage = LocalStorageService(settings.upload_path)
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins,
                        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
                        allow_headers=["Authorization", "Content-Type", "Idempotency-Key"])
-    app.include_router(auth.router, prefix="/api/v1")
+    for router in (auth.router, fleet.router, attachments.router, expenses.router):
+        app.include_router(router, prefix="/api/v1")
 
     @app.get("/api/v1/health", tags=["运维"])
     def health():
