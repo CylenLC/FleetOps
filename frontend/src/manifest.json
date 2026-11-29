@@ -1,0 +1,16 @@
+{
+  "name": "智慧车队",
+  "description": "车辆运营、收支与司机报销管理",
+  "versionName": "0.1.0",
+  "versionCode": "100",
+  "transformPx": false,
+  "vueVersion": "3",
+  "uniStatistics": { "enable": false },
+  "h5": { "router": { "mode": "hash" }, "title": "智慧车队 · FleetOps" },
+  "mp-weixin": {
+    "appid": "",
+    "usingComponents": true,
+    "setting": { "urlCheck": true, "es6": true, "minified": true },
+    "permission": {}
+  }
+}

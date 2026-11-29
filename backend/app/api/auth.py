@@ -57,7 +57,10 @@ def change_password(body: PasswordChange, db: DB, user: Current):
 
 @router.post("/auth/wechat")
 def wechat(request: Request, body: WechatCode, db: DB):
+    # Release the SQLite writer while waiting for the external identity provider.
+    db.rollback()
     openid = wechat_identity(request.app.state.settings, body.code)
+    db.connection().exec_driver_sql("BEGIN")
     user = db.scalar(select(User).where(User.wechat_openid == openid, User.role == "driver"))
     if not user or not user.active:
         fail(401, "wechat_not_bound", "请先使用司机账号密码登录并绑定微信")
@@ -70,7 +73,13 @@ def bind(request: Request, body: WechatBind, db: DB, user: Current):
         fail(403, "driver_required", "仅司机账号可绑定微信")
     if not matches(body.password, user.password_hash):
         fail(422, "incorrect_password", "当前密码不正确")
+    user_id, version = user.id, user.token_version
+    db.rollback()
     openid = wechat_identity(request.app.state.settings, body.code)
+    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    user = db.get(User, user_id)
+    if not user or not user.active or user.token_version != version:
+        fail(401, "invalid_session", "账号已停用或登录已失效")
     if user.wechat_openid and user.wechat_openid != openid:
         fail(409, "wechat_already_bound", "请先解绑当前微信")
     other = db.scalar(select(User).where(User.wechat_openid == openid))

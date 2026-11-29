@@ -1,6 +1,5 @@
 from datetime import timedelta
 from io import BytesIO
-from pathlib import Path
 from zipfile import ZipFile
 
 import pytest
@@ -36,7 +35,7 @@ def test_image_and_category_validation_units(tmp_path):
         validate_details("maintenance", {"mileage": 1000, "next_mileage": 999})
 
 
-def create_persisted_business(settings, owner, client):
+def create_persisted_business(owner, client):
     vehicle, driver, auth, customer = setup(client, owner)
     proof = image_upload(client, auth)
     on = today().isoformat()
@@ -61,7 +60,7 @@ def test_restart_and_backup_restore(settings, tmp_path):
 
     with TestClient(create_app(settings)) as client:
         owner = login(client, "owner", OWNER_PASSWORD)
-        vehicle, auth, proof, expense = create_persisted_business(settings, owner, client)
+        vehicle, auth, proof, expense = create_persisted_business(owner, client)
         expected = client.get(P + "/stats/dashboard", headers=owner).json()
         original_image = client.get(P + f"/attachments/{proof}", headers=auth).content
         archive = backup(settings, tmp_path / "backup.zip")
@@ -108,3 +107,89 @@ def test_orphan_cleanup_and_body_limit(client, owner, settings):
     response = client.post(P + "/auth/login", content=b"x" * (256 * 1024 + 1))
     assert response.status_code == 413
     assert response.json()["error"]["code"] == "body_too_large"
+
+
+def test_running_service_restart_with_restored_snapshot(settings, tmp_path):
+    import os
+    import socket
+    import subprocess
+    import sys
+    import time
+    from contextlib import contextmanager
+
+    import httpx
+
+    from conftest import OWNER_PASSWORD, login
+
+    @contextmanager
+    def serve(config):
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            port = listener.getsockname()[1]
+        env = {
+            **os.environ,
+            "FLEETOPS_ENVIRONMENT": "test",
+            "FLEETOPS_DB_PATH": str(config.db_path),
+            "FLEETOPS_UPLOAD_PATH": str(config.upload_path),
+            "FLEETOPS_JWT_SECRET": config.jwt_secret.get_secret_value(),
+        }
+        command = [sys.executable, "-m", "uvicorn", "app.main:create_app", "--factory",
+                   "--port", str(port), "--no-access-log", "--log-level", "warning"]
+        with subprocess.Popen(command, env=env) as process, httpx.Client(
+            base_url=f"http://127.0.0.1:{port}", timeout=1, trust_env=False,
+        ) as http:
+            try:
+                deadline = time.monotonic() + 8
+                while time.monotonic() < deadline and process.poll() is None:
+                    try:
+                        if http.get(P + "/health").status_code == 200:
+                            break
+                    except httpx.ConnectError:
+                        pass
+                    time.sleep(0.05)
+                else:
+                    pytest.fail("Local Uvicorn subprocess failed to start")
+                yield http
+            finally:
+                if process.poll() is None:
+                    process.terminate()
+                    process.wait(timeout=5)
+
+    with serve(settings) as http:
+        owner = login(http, "owner", OWNER_PASSWORD)
+        vehicle, driver, proof, expense = create_persisted_business(owner, http)
+        archive = backup(settings, tmp_path / "service.zip")
+        totals = http.get(P + "/stats/dashboard", headers=owner).json()
+    recovered = restore(archive, tmp_path / "restored-service")
+    copy = settings.model_copy(update={"db_path": recovered / "db/fleetops.db", "upload_path": recovered / "uploads"})
+    for config in (settings, copy):
+        with serve(config) as http:
+            assert http.get(P + "/stats/dashboard", headers=owner).json() == totals
+            assert http.get(P + "/driver/vehicle", headers=driver).json()["vehicle"]["id"] == vehicle
+            assert http.get(P + f"/attachments/{proof}", headers=driver).content.startswith(b"\x89PNG")
+            assert http.get(P + f"/expenses/{expense}", headers=driver).json()["reimbursement_status"] == "paid"
+
+
+def test_demo_isolated_idempotent_and_rejected_in_production(tmp_path):
+    from sqlalchemy import func
+
+    from app.cli import migrate
+    from app.config import Settings
+    from app.demo import demo_settings, seed
+    from app.models import Customer, Vehicle
+
+    demo = demo_settings(tmp_path / "demo")
+    engine = make_engine(demo.db_path)
+    migrate(engine)
+    assert seed(demo, engine) is True
+    assert seed(demo, engine) is False
+    with Session(engine) as db:
+        assert db.scalar(select(func.count(Vehicle.id))) == 5
+        assert db.scalar(select(func.count(Customer.id))) == 5
+        assert db.scalar(select(func.count(Attachment.id))) > 0
+    engine.dispose()
+    production = Settings(environment="production", db_path=demo.db_path,
+                          upload_path=demo.upload_path, jwt_secret=demo.jwt_secret, cors_origins=[])
+    with pytest.raises(RuntimeError, match="Demo database cannot run in production"):
+        with TestClient(create_app(production)):
+            pytest.fail("Demo server started as production")

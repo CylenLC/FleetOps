@@ -33,7 +33,7 @@ def income_view(db, row):
 @router.get("/incomes")
 def incomes(db: DB, _user: Owner, vehicle_id: int | None = None, customer_id: int | None = None,
             driver_id: int | None = None, start: date | None = None, end: date | None = None, q: Search = "",
-            status: Literal["unpaid", "partial", "paid"] | None = None, page_number: Page = 1, limit: Limit = 20):
+            status: Literal["unpaid", "partial", "paid", "outstanding"] | None = None, page_number: Page = 1, limit: Limit = 20):
     if start and end and start > end:
         fail(422, "invalid_range", "开始日期不能晚于结束日期")
     stmt = select(Income).order_by(Income.trip_date.desc(), Income.id.desc())
@@ -52,7 +52,8 @@ def incomes(db: DB, _user: Owner, vehicle_id: int | None = None, customer_id: in
         paid = (select(func.coalesce(func.sum(Receipt.amount_fen), 0)).where(Receipt.income_id == Income.id)
                 .correlate(Income).scalar_subquery())
         total = Income.base_fen + Income.extra_fen
-        conditions = {"unpaid": paid == 0, "partial": (paid > 0) & (paid < total), "paid": paid == total}
+        conditions = {"unpaid": paid == 0, "partial": (paid > 0) & (paid < total),
+                      "paid": paid == total, "outstanding": paid < total}
         stmt = stmt.where(conditions[status])
     return page(db, stmt, page_number, limit, lambda row: income_view(db, row))
 

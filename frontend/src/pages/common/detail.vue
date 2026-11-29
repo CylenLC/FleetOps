@@ -1,0 +1,208 @@
+<script setup lang="ts">
+import { computed, nextTick, ref } from 'vue'
+import { onLoad, onPullDownRefresh, onReachBottom, onShow } from '@dcloudio/uni-app'
+import { api } from '../../api/http'
+import AppShell from '../../components/AppShell.vue'
+import Attachments from '../../components/Attachments.vue'
+import DateFields from '../../components/DateFields.vue'
+import EmptyState from '../../components/EmptyState.vue'
+import FieldList from '../../components/FieldList.vue'
+import LedgerList from '../../components/LedgerList.vue'
+import StatusPill from '../../components/StatusPill.vue'
+import { requireRole, useAuth } from '../../stores/auth'
+import { errorMessage, labels, localTime, money, opKey, openPage, reimburseLabel, type RecordData } from '../../utils/domain'
+import { detailFields } from '../../utils/forms'
+import { usePaged } from '../../utils/paging'
+
+const auth = useAuth()
+const kind = ref('')
+const id = ref(0)
+const row = ref<RecordData>()
+const metrics = ref<RecordData>()
+const busy = ref(false)
+const actionBusy = ref(false)
+const error = ref('')
+const vehicleRange = ref({ start: '', end: '' })
+const appliedRange = ref<RecordData>({})
+const vehicleTab = ref('all')
+const ledger = ref<InstanceType<typeof LedgerList>>()
+const owner = computed(() => auth.user?.role === 'owner')
+const endpoint = computed(() => '/' + kind.value + '/' + id.value)
+const title = computed(() => ({ vehicles: '车辆详情', drivers: '司机档案', incomes: '运输收入详情', expenses: '费用详情' }[kind.value] || '详情'))
+const attachmentIds = computed(() => row.value?.attachments?.map((item: RecordData) => String(item.id)) || [])
+const ledgerKind = computed(() => vehicleTab.value === 'income' ? 'incomes' : 'expenses')
+const ledgerScope = computed(() => ({ vehicle_id: id.value, ...appliedRange.value }))
+const history = usePaged(() => endpoint.value + '/assignments', () => ({}))
+const { items: assignments, loading: historyLoading, error: historyError, more: historyMore } = history
+const vehicleSections = [{ id: 'all', name: '全部费用' }, { id: 'income', name: '收入明细' },
+  { id: 'fuel', name: '加油' }, { id: 'repair', name: '维修' }, { id: 'maintenance', name: '保养' }, { id: 'other', name: '其他' }, { id: 'assignments', name: '司机历史' }]
+const typeScope = ref<RecordData>({})
+const combinedScope = computed(() => ({ ...ledgerScope.value, ...typeScope.value }))
+let approvalKey = ''
+let approvalRevision: number | undefined
+
+function form(action: string, target = id.value) { openPage('common/form', { kind: action, id: target }) }
+onLoad(options => { kind.value = options?.kind || ''; id.value = Number(options?.id) || 0 })
+async function loadMetrics() {
+  if (kind.value !== 'vehicles') return
+  const filters = appliedRange.value
+  metrics.value = await api('/stats/dashboard', 'GET', { vehicle_id: id.value, period: filters.start ? 'custom' : 'all', ...filters })
+}
+async function reload() {
+  if (!id.value || !title.value || !requireRole(kind.value === 'expenses' ? undefined : 'owner')) return
+  error.value = ''
+  busy.value = true
+  try {
+    row.value = await api(endpoint.value)
+    await nextTick()
+    await Promise.all([loadMetrics(), kind.value === 'drivers' || vehicleTab.value === 'assignments' ? history.load() : ledger.value?.refresh()])
+  } catch (e) { error.value = errorMessage(e) }
+  finally { busy.value = false; uni.stopPullDownRefresh() }
+}
+onShow(reload)
+onPullDownRefresh(reload)
+onReachBottom(() => vehicleTab.value === 'assignments' || kind.value === 'drivers' ? history.load(false) : ledger.value?.next())
+async function scopeDates(reset = false) {
+  error.value = ''
+  if (reset) vehicleRange.value = { start: '', end: '' }
+  const { start, end } = vehicleRange.value
+  if (!reset && (!start || !end || start > end)) { error.value = '请选择有效的开始日期和结束日期'; return }
+  appliedRange.value = reset ? {} : { start, end }
+  try { await loadMetrics() } catch (e) { error.value = errorMessage(e) }
+}
+async function section(code: string) {
+  error.value = ''
+  try {
+    const nextScope: RecordData = {}
+    if (['fuel', 'repair', 'maintenance'].includes(code)) {
+      const result = await api('/categories', 'GET', { code })
+      if (result.items[0]) nextScope.category_id = result.items[0].id
+    }
+    if (code === 'other') nextScope.category_group = 'other'
+    typeScope.value = nextScope
+    vehicleTab.value = code
+    await nextTick()
+    if (code === 'assignments') await history.load()
+    else await ledger.value?.refresh()
+  } catch (e) { error.value = errorMessage(e) }
+}
+function confirm(content: string): Promise<boolean> {
+  return new Promise(resolve => uni.showModal({ title: '请确认', content, confirmText: '确定', cancelText: '取消', confirmColor: '#16583f',
+    success: result => resolve(result.confirm), fail: () => resolve(false) }))
+}
+async function approve() {
+  if (actionBusy.value || !row.value) return
+  actionBusy.value = true
+  error.value = ''
+  try {
+    if (!(await confirm('批准这笔费用并计入车辆经营费用？'))) return
+    const revision = row.value.revision
+    if (approvalRevision !== revision) { approvalRevision = revision; approvalKey = opKey() }
+    await api(endpoint.value + '/decision', 'POST', { action: 'approve', revision }, approvalKey)
+    uni.showToast({ title: '审核通过', icon: 'success' })
+    await reload()
+  } catch (e) { error.value = errorMessage(e) }
+  finally { actionBusy.value = false }
+}
+const detail = computed(() => {
+  const x = row.value
+  if (!x) return []
+  const entries: [string, any][] = kind.value === 'vehicles'
+    ? [['品牌', x.brand], ['车型', x.model], ['车辆类型', x.kind], ['载重', x.capacity_kg ? x.capacity_kg + ' 公斤' : null],
+      ['购买日期', x.purchased_on], ['初始里程', x.initial_km + ' 公里'], ['当前里程', x.current_km + ' 公里'], ['当前司机', x.driver_name], ['备注', x.note]]
+    : kind.value === 'drivers'
+      ? [['联系电话', x.phone], ['登录账号', x.username], ['入职日期', x.hired_on], ['当前车辆', x.vehicle?.plate], ['备注', x.note]]
+      : kind.value === 'incomes'
+        ? [['业务编号', x.reference], ['车辆', x.plate], ['司机', x.driver_name], ['客户', x.customer_name],
+          ['运输日期', x.trip_date], ['起点', x.origin], ['终点', x.destination], ['基础运费', '¥' + money(x.base_fen)],
+          ['附加收入', '¥' + money(x.extra_fen)], ['备注', x.note]]
+        : [['费用编号', x.reference], ['车辆', x.plate], ['司机', x.driver_name], ['发生日期', x.occurred_on],
+          ['支付方式', labels[x.payment]], ['备注', x.note], ['创建时间', localTime(x.created_at)], ['更新时间', localTime(x.updated_at)],
+          ...(x.corrects_id ? [['原费用记录', '#' + x.corrects_id] as [string, any]] : []),
+          ...(detailFields[x.category_code] || []).filter(field => x.details?.[field.key] !== undefined)
+            .map(field => [field.label, x.details[field.key]] as [string, any])]
+  return entries.map(([label, value]) => ({ label, value: value === '' ? null : value }))
+})
+</script>
+<template>
+  <AppShell :title="title" back>
+    <view class="page-content stack">
+      <EmptyState :busy="busy && !row" :error="error" @retry="reload" />
+      <template v-if="row">
+        <view class="card stack">
+          <view class="between">
+            <view class="big-title">{{ row.plate && kind === 'vehicles' ? row.plate : row.name || row.category_name || row.customer_name }}</view>
+            <StatusPill v-if="row.status" :value="row.status" /><StatusPill v-if="row.receipt_status" :value="row.receipt_status" />
+            <text v-if="kind === 'drivers'" class="pill" :class="row.active ? 'good' : 'wait'">{{ row.active ? '已启用' : '已停用' }}</text>
+          </view>
+          <view v-if="kind === 'expenses'" class="between"><view class="number amount">¥{{ money(row.amount_fen) }}</view><StatusPill :value="reimburseLabel(row.reimbursement_status)" /></view>
+          <view v-if="kind === 'incomes'" class="number amount">¥{{ money(row.total_fen) }}</view>
+          <FieldList :entries="detail" />
+          <view v-if="kind === 'vehicles'" class="grid-two"><button role="button" class="btn outline" @click="form('vehicles')">编辑车辆</button><button role="button" class="btn" @click="openPage('common/form', { kind: 'expenses', vehicle_id: row.id, plate: row.plate })">登记车辆费用</button></view>
+          <view v-if="kind === 'drivers'" class="stack">
+            <view class="grid-two"><button role="button" class="btn outline" @click="form('drivers')">编辑司机</button><button role="button" class="btn primary" :disabled="!row.active" @click="form('assignment')">分配车辆</button></view>
+            <button role="button" class="btn" @click="form('reset')">重置司机密码</button>
+          </view>
+        </view>
+        <template v-if="kind === 'vehicles'">
+          <view class="card stack">
+            <view class="between"><view class="title">车辆收支</view><text class="subtle small">{{ appliedRange.start ? '所选期间' : '累计' }}</text></view>
+            <DateFields v-model:start="vehicleRange.start" v-model:end="vehicleRange.end" />
+            <view class="grid-two"><button role="button" class="btn outline compact" @click="scopeDates(true)">全部日期</button><button role="button" class="btn compact" @click="scopeDates()">查看期间</button></view>
+            <view v-if="metrics" class="column-three">
+              <view v-for="item in [['运输收入', metrics.income_fen], ['经营费用', metrics.expense_fen], ['经营结余', metrics.balance_fen]]" :key="item[0]"><text class="subtle small">{{ item[0] }}</text><view class="number">¥{{ money(item[1]) }}</view></view>
+            </view>
+          </view>
+          <view class="filters"><button role="button" v-for="item in vehicleSections" :key="item.id" class="filter" :class="{ selected: vehicleTab === item.id }" @click="section(item.id)">{{ item.name }}</button></view>
+          <LedgerList v-if="vehicleTab !== 'assignments'" ref="ledger" :kind="ledgerKind" :scope="combinedScope" owner />
+        </template>
+        <view v-if="kind === 'drivers' || (kind === 'vehicles' && vehicleTab === 'assignments')" class="card">
+          <view class="title">{{ kind === 'drivers' ? '历史车辆' : '历史司机' }}</view>
+          <view v-for="item in assignments" :key="item.id" class="row between"><text class="strong">{{ item.driver_name || item.plate }}</text><text class="small subtle">{{ item.started_on }} 至 {{ item.ended_on || '今' }}</text></view>
+          <EmptyState :busy="historyLoading" :error="historyError" :empty="!assignments.length" @retry="history.load()" />
+          <button role="button" v-if="historyMore && !historyLoading" class="btn compact" @click="history.load(false)">加载更多</button>
+        </view>
+        <template v-if="kind === 'expenses' || kind === 'incomes'">
+          <view class="card stack"><view class="title">凭证图片</view><Attachments :ids="attachmentIds" :key="kind + row.id + attachmentIds.join(',')" /></view>
+        </template>
+        <template v-if="kind === 'incomes'">
+          <view class="card stack">
+            <view class="between"><view class="title">实际收款</view><button role="button" v-if="row.outstanding_fen > 0" class="btn primary compact" @click="form('receipt')">登记收款</button></view>
+            <view class="grid-two"><view><text class="small subtle">已收款</text><view class="number money">¥{{ money(row.received_fen) }}</view></view><view><text class="small warn">待收款</text><view class="number money">¥{{ money(row.outstanding_fen) }}</view></view></view>
+            <view v-for="receipt in row.receipts" :key="receipt.id" class="row between">
+              <view><view class="strong">{{ receipt.method }} · {{ receipt.reference }}</view><text class="small subtle">{{ receipt.paid_on }}<text v-if="receipt.note"> · {{ receipt.note }}</text></text></view><text class="number">¥{{ money(receipt.amount_fen) }}</text>
+            </view>
+            <view v-if="!row.receipts.length" class="empty">暂无收款</view>
+          </view>
+        </template>
+        <template v-if="kind === 'expenses'">
+          <view v-if="['draft', 'rejected'].includes(row.status) && row.created_by === auth.user?.id" class="card"><button role="button" class="btn primary" @click="form('expenses')">{{ row.status === 'rejected' ? '修改并重新提交' : '编辑草稿' }}</button></view>
+          <view v-if="owner && row.status === 'pending'" class="card grid-two"><button role="button" class="btn red" :disabled="actionBusy" @click="form('reject')">驳回费用</button><button role="button" class="btn primary" :disabled="actionBusy" @click="approve">审核通过</button></view>
+          <view v-if="owner && row.status === 'approved'" class="card stack">
+            <button role="button" v-if="row.reimbursement_status === 'pending'" class="btn primary" @click="form('reimburse')">确认报销</button>
+            <button role="button" v-if="row.reimbursement" class="btn outline" @click="form('reverse', row.reimbursement.id)">更正报销付款</button>
+            <button role="button" v-else class="btn red" @click="form('revoke')">撤销费用</button>
+          </view>
+          <view v-if="owner && row.status === 'revoked'" class="card">
+            <button v-if="row.corrected_by_id" role="button" class="btn outline" @click="openPage('common/detail', { kind: 'expenses', id: row.corrected_by_id })">查看关联更正</button>
+            <button v-else role="button" class="btn primary" @click="openPage('common/form', { kind: 'expenses', corrects: row.id })">创建更正费用</button>
+          </view>
+          <view v-if="row.reimbursement" class="card"><view class="title">报销记录</view><FieldList :entries="[{ label: '已报销', value: '¥' + money(row.reimbursement.amount_fen) },
+            { label: '付款日期', value: row.reimbursement.paid_on }, { label: '报销方式', value: row.reimbursement.method }, { label: '备注', value: row.reimbursement.note || '—' }]" /></view>
+          <view class="card">
+            <view class="title">审核与操作记录</view>
+            <view v-for="entry in [...row.approvals].reverse()" :key="entry.id" class="row">
+              <view class="grow"><view class="between"><StatusPill :value="entry.action" /><text class="small subtle">{{ entry.operator_name }} · {{ localTime(entry.created_at) }}</text></view><text v-if="entry.note" class="small">{{ entry.note }}</text></view>
+            </view>
+            <view v-if="!row.approvals.length" class="empty">暂无审批记录</view>
+          </view>
+        </template>
+      </template>
+    </view>
+  </AppShell>
+</template>
+<style scoped>
+.amount { font-size: 29px; color: #1a664a; }
+.column-three { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; }
+.column-three .number { overflow-wrap: anywhere; }
+</style>

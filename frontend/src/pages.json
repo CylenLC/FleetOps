@@ -1,0 +1,28 @@
+{
+  "easycom": {
+    "autoscan": true,
+    "custom": { "^uni-(.*)": "@dcloudio/uni-ui/lib/uni-$1/uni-$1.vue" }
+  },
+  "pages": [
+    { "path": "pages/common/login", "style": { "enablePullDownRefresh": false } },
+    { "path": "pages/owner/home" },
+    { "path": "pages/owner/vehicles" },
+    { "path": "pages/owner/bills" },
+    { "path": "pages/owner/approvals" },
+    { "path": "pages/driver/home" },
+    { "path": "pages/driver/records" },
+    { "path": "pages/driver/reimbursements" },
+    { "path": "pages/common/profile" },
+    { "path": "pages/common/catalog" },
+    { "path": "pages/common/form", "style": { "enablePullDownRefresh": false } },
+    { "path": "pages/common/detail" }
+  ],
+  "globalStyle": {
+    "navigationStyle": "custom",
+    "navigationBarTitleText": "智慧车队",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#f2f5f2",
+    "enablePullDownRefresh": true,
+    "onReachBottomDistance": 100
+  }
+}

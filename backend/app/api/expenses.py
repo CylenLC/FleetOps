@@ -61,7 +61,7 @@ def approval(db, user, row, action, note=""):
 def authorize_expense(db, user, vehicle_id, occurred_on, previous=None):
     if occurred_on > today():
         fail(422, "future_date", "费用发生日期不能晚于今天")
-    vehicle = lookup(db, Vehicle, vehicle_id)
+    lookup(db, Vehicle, vehicle_id)
     if user.role == "driver":
         driver = driver_for(db, user)
         if not active_assignment(db, driver_id=driver.id):
@@ -76,6 +76,8 @@ def authorize_expense(db, user, vehicle_id, occurred_on, previous=None):
 
 def prepare(db, user, body, previous=None):
     driver_id = authorize_expense(db, user, body.vehicle_id, body.occurred_on, previous)
+    if user.role == "driver" and body.driver_id not in {None, driver_id}:
+        fail(403, "driver_not_authorized", "只能为本人登记费用")
     if user.role == "owner" and body.driver_id:
         lookup(db, Driver, body.driver_id)
         driver_id = body.driver_id
@@ -149,7 +151,8 @@ def expense_detail(id: int, db: DB, user: Current):
     history = db.execute(select(Approval, User.name).join(User, User.id == Approval.operator_id)
                          .where(Approval.expense_id == id).order_by(Approval.id)).all()
     paid = active_reimbursement(db, id)
-    return {**expense_view(db, row), "attachments": [metadata(a) for a in linked_attachments(db, row)],
+    corrected_by = db.scalar(select(Expense.id).where(Expense.corrects_id == id)) if user.role == "owner" else None
+    return {**expense_view(db, row), "corrected_by_id": corrected_by, "attachments": [metadata(a) for a in linked_attachments(db, row)],
             "approvals": [{**dump(entry), "operator_name": name} for entry, name in history],
             "reimbursement": dump(paid)}
 

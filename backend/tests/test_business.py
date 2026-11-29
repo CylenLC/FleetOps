@@ -169,3 +169,52 @@ def test_concurrent_receipts_do_not_overpay(client, owner):
     assert sorted(response.status_code for response in responses) == [201, 409]
     row = client.get(P + f"/incomes/{income}", headers=owner).json()
     assert (row["received_fen"], len(row["receipts"])) == (300000, 1)
+
+
+def test_cash_flow_period_uses_payment_dates(client, owner):
+    vehicle, driver, _, customer = setup(client, owner)
+    before = (today() - timedelta(days=1)).isoformat()
+    day = today().isoformat()
+    income = change(client, "POST", "/incomes", owner, {
+        "reference": "historical-trip", "vehicle_id": vehicle, "customer_id": customer,
+        "trip_date": before, "base_fen": 500000,
+    }, 201)["id"]
+    proof = image_upload(client, owner)
+    change(client, "POST", "/expenses", owner, {
+        "vehicle_id": vehicle, "driver_id": driver, "category_id": categories(client, owner)["fuel"],
+        "amount_fen": 86400, "payment": "driver", "occurred_on": before, "submit": True,
+        "attachment_ids": [proof],
+    }, 201)
+    expense = client.get(P + "/expenses", headers=owner).json()["items"][0]["id"]
+    change(client, "POST", f"/incomes/{income}/receipts", owner, {
+        "paid_on": day, "amount_fen": 300000, "reference": "bank-1", "method": "银行",
+    }, 201)
+    change(client, "POST", f"/expenses/{expense}/reimbursements", owner, {"paid_on": day, "method": "银行"}, 201)
+    result = client.get(P + "/stats/dashboard?period=today", headers=owner).json()
+    assert (result["income_fen"], result["expense_fen"], result["received_fen"], result["reimbursed_fen"]) == (0, 0, 300000, 86400)
+    previous = client.get(P + f"/stats/dashboard?period=custom&start={before}&end={before}", headers=owner).json()
+    assert (previous["income_fen"], previous["expense_fen"], previous["received_fen"], previous["reimbursed_fen"]) == (500000, 86400, 0, 0)
+    assert previous["outstanding_fen"] == 200000
+    assert previous["pending_reimbursement_fen"] == 0
+    assert client.get(P + "/incomes?status=outstanding", headers=owner).json()["total"] == 1
+
+
+def test_draft_attachments_and_submission_transition(client, owner):
+    vehicle, _, auth, _ = setup(client, owner)
+    first = image_upload(client, auth)
+    second = image_upload(client, auth)
+    body = {"vehicle_id": vehicle, "category_id": categories(client, auth)["fuel"], "amount_fen": 86400,
+            "payment": "driver", "occurred_on": today().isoformat(), "attachment_ids": [first]}
+    item = change(client, "POST", "/expenses", auth, body, 201)
+    assert item["status"] == "draft"
+    endpoint = f"/expenses/{item['id']}"
+    assert client.delete(P + f"/attachments/{first}", headers=auth).status_code == 409
+    assert client.get(P + "/stats/dashboard", headers=owner).json()["expense_fen"] == 0
+    detail = change(client, "PUT", endpoint, auth, {**body, "revision": 1, "attachment_ids": [second]})
+    assert client.get(P + endpoint, headers=auth).json()["attachments"][0]["id"] == second
+    assert client.delete(P + f"/attachments/{first}", headers=auth).status_code == 200
+    key = uuid4().hex
+    confirmed = change(client, "POST", endpoint + "/submit", auth, {"revision": detail["revision"]}, key=key)
+    assert confirmed["status"] == "pending"
+    assert change(client, "POST", endpoint + "/submit", auth, {"revision": detail["revision"]}, key=key)["replayed"]
+    assert client.get(P + "/stats/dashboard", headers=owner).json()["expense_fen"] == 0
