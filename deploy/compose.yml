@@ -1,0 +1,31 @@
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/backend.Dockerfile
+    environment:
+      FLEETOPS_ENVIRONMENT: development
+      FLEETOPS_JWT_SECRET: ${FLEETOPS_JWT_SECRET:?Run scripts/init-env.sh}
+      FLEETOPS_DB_PATH: /data/db/fleetops.db
+      FLEETOPS_UPLOAD_PATH: /data/uploads
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - fleetops-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:8000/api/v1/health', timeout=3).close()"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/frontend.Dockerfile
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  fleetops-data:
