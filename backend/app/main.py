@@ -5,12 +5,16 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, OperationalError
 from starlette.exceptions import HTTPException
 
-from .api import attachments, auth, expenses, fleet
+from .api import attachments, auth, expenses, finance, fleet, statistics
 from .config import Settings
 from .db import make_engine
+from .demo import DEMO_OWNER
+from .models import User
+from .request_limits import LimitRequestBody
 from .storage import LocalStorageService
 
 
@@ -21,6 +25,10 @@ def create_app(settings: Settings | None = None):
     async def lifespan(app):
         app.state.engine = make_engine(settings.db_path)
         try:
+            if settings.environment == "production":
+                with app.state.engine.connect() as connection:
+                    if connection.scalar(select(User.id).where(User.username == DEMO_OWNER)) is not None:
+                        raise RuntimeError("Demo database cannot run in production")
             yield
         finally:
             app.state.engine.dispose()
@@ -28,10 +36,11 @@ def create_app(settings: Settings | None = None):
     app = FastAPI(title="FleetOps · 智慧车队", version="1.0.0", lifespan=lifespan)
     app.state.settings = settings
     app.state.storage = LocalStorageService(settings.upload_path)
+    app.add_middleware(LimitRequestBody)
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins,
                        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
                        allow_headers=["Authorization", "Content-Type", "Idempotency-Key"])
-    for router in (auth.router, fleet.router, attachments.router, expenses.router):
+    for router in (auth.router, fleet.router, attachments.router, expenses.router, finance.router, statistics.router):
         app.include_router(router, prefix="/api/v1")
 
     @app.get("/api/v1/health", tags=["运维"])

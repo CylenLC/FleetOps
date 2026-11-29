@@ -1,3 +1,4 @@
+import os
 from io import BytesIO
 from pathlib import Path
 from uuid import uuid4
@@ -18,7 +19,10 @@ class LocalStorageService:
         self.root = root.resolve()
 
     def resolve(self, relative: str) -> Path:
-        candidate = (self.root / relative).resolve()
+        fragment = Path(relative)
+        if fragment.is_absolute() or ".." in fragment.parts:
+            raise ValueError("Invalid attachment path")
+        candidate = (self.root / fragment).resolve()
         if not candidate.is_relative_to(self.root) or candidate == self.root:
             raise ValueError("Invalid attachment path")
         return candidate
@@ -56,7 +60,6 @@ class LocalStorageService:
             with temporary.open("xb") as file:
                 file.write(content)
                 file.flush()
-                import os
                 os.fsync(file.fileno())
             temporary.replace(path)
         finally:

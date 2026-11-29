@@ -25,9 +25,15 @@ def active_reimbursement(db, expense_id):
     ))
 
 
+def visible_to_driver(db, user):
+    return (Expense.driver_id == driver_for(db, user).id) & (
+        (Expense.created_by == user.id) | Expense.status.in_(["approved", "revoked"])
+    )
+
+
 def expense_for(db, user, id):
     row = lookup(db, Expense, id)
-    if user.role != "owner" and row.created_by != user.id:
+    if user.role != "owner" and not db.scalar(select(Expense.id).where(Expense.id == id, visible_to_driver(db, user))):
         fail(404, "not_found", "记录不存在")
     return row
 
@@ -110,16 +116,18 @@ def check_draft(row, user):
 def expenses(db: DB, user: Current, status: ExpenseStatus | None = None,
              reimbursement: ReimbursementStatus | None = None, vehicle_id: int | None = None,
              driver_id: int | None = None, category_id: int | None = None,
-             start: date | None = None, end: date | None = None, page_number: Page = 1, limit: Limit = 20):
+             category_group: Literal["other"] | None = None, start: date | None = None, end: date | None = None, page_number: Page = 1, limit: Limit = 20):
     if start and end and start > end:
         fail(422, "invalid_range", "开始日期不能晚于结束日期")
     stmt = select(Expense).order_by(Expense.occurred_on.desc(), Expense.id.desc())
     if user.role == "driver":
-        stmt = stmt.where(Expense.created_by == user.id)
+        stmt = stmt.where(visible_to_driver(db, user))
     for col, value in ((Expense.status, status), (Expense.vehicle_id, vehicle_id),
                        (Expense.driver_id, driver_id), (Expense.category_id, category_id)):
         if value is not None:
             stmt = stmt.where(col == value)
+    if category_group == "other":
+        stmt = stmt.join(Category).where(Category.code.notin_(["fuel", "repair", "maintenance"]))
     if start:
         stmt = stmt.where(Expense.occurred_on >= start)
     if end:

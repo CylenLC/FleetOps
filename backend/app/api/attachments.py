@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from ..config import now
 from ..models import Attachment, Expense, Income
-from ..security import Current
+from ..security import Current, driver_for
 from ..storage import InvalidImage
 from .shared import DB, audit, dump, fail, lookup
 
@@ -44,7 +44,9 @@ def set_attachments(db, user, parent, ids):
 
 def can_read(db, user, row):
     if row.expense_id:
-        return user.role == "owner" or db.get(Expense, row.expense_id).created_by == user.id
+        parent = db.get(Expense, row.expense_id)
+        return (user.role == "owner" or parent.created_by == user.id
+                or (parent.status in {"approved", "revoked"} and parent.driver_id == driver_for(db, user).id))
     if row.income_id:
         return user.role == "owner"
     return row.owner_id == user.id

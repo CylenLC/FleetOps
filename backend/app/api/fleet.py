@@ -218,25 +218,37 @@ def create_customer(body: CustomerInput, db: DB, user: Owner):
     return dump(persist(db, user, Customer(**body.model_dump()), "create_customer"))
 
 
+@router.get("/customers/{id}")
+def customer_detail(id: int, db: DB, _user: Owner):
+    return dump(lookup(db, Customer, id))
+
+
 @router.put("/customers/{id}")
 def update_customer(id: int, body: CustomerInput, db: DB, user: Owner):
     return dump(persist(db, user, lookup(db, Customer, id), "update_customer", body.model_dump()))
 
 
 @router.get("/categories")
-def categories(db: DB, user: Current, active: bool | None = None, q: Search = "",
+def categories(db: DB, user: Current, active: bool | None = None, q: Search = "", code: Search = "",
                page_number: Page = 1, limit: Limit = 50):
     stmt = select(Category).order_by(Category.id)
     if active is not None:
         stmt = stmt.where(Category.active == active)
     if q:
         stmt = stmt.where(Category.name.contains(q, autoescape=True))
+    if code:
+        stmt = stmt.where(Category.code == code)
     return page(db, stmt, page_number, limit)
 
 
 @router.post("/categories", status_code=201)
 def create_category(body: CategoryInput, db: DB, user: Owner):
     return dump(persist(db, user, Category(code=f"custom_{uuid4().hex}", **body.model_dump()), "create_category"))
+
+
+@router.get("/categories/{id}")
+def category_detail(id: int, db: DB, _user: Current):
+    return dump(lookup(db, Category, id))
 
 
 @router.put("/categories/{id}")

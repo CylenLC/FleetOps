@@ -26,3 +26,45 @@ def test_expired_token_and_unconfigured_wechat(client, settings):
                         "exp": now - timedelta(hours=1)}, settings.jwt_secret.get_secret_value(), algorithm="HS256")
     assert client.get("/api/v1/users/me", headers={"Authorization": f"Bearer {value}"}).status_code == 401
     assert client.post("/api/v1/auth/wechat", json={"code": "unconfigured"}).status_code == 503
+
+
+def test_wechat_verification_binding_and_unbinding(client, owner, settings, monkeypatch):
+    from io import BytesIO
+    from urllib.parse import parse_qs, urlparse
+
+    from pydantic import SecretStr
+
+    from app import security
+    from test_fleet import DRIVER_PASSWORD, P, create_driver
+
+    _, driver = create_driver(client, owner, "driver-wechat")
+    settings.wechat_app_id = "synthetic-appid"
+    settings.wechat_app_secret = SecretStr("synthetic-appsecret")
+    observed = []
+
+    def exchange(url, timeout):
+        parsed = urlparse(url)
+        assert parsed.netloc == "api.weixin.qq.com"
+        params = parse_qs(parsed.query)
+        assert params["appid"] == ["synthetic-appid"]
+        assert params["secret"] == ["synthetic-appsecret"]
+        assert params["grant_type"] == ["authorization_code"]
+        assert timeout == 5
+        observed.append(params["js_code"][0])
+        return BytesIO(b'{"openid":"verified-driver","session_key":"private-key"}')
+
+    monkeypatch.setattr(security, "urlopen", exchange)
+    assert client.post(P + "/auth/wechat", json={"code": "before-bind"}).status_code == 401
+    assert client.post(P + "/auth/wechat/bind", headers=driver,
+                       json={"code": "binding", "password": "bad"}).status_code == 422
+    bound = client.post(P + "/auth/wechat/bind", headers=driver,
+                        json={"code": "binding", "password": DRIVER_PASSWORD})
+    assert bound.json()["wechat_bound"] is True
+    wx = client.post(P + "/auth/wechat", json={"code": "logging-in"}).json()
+    assert wx["user"]["username"] == "driver-wechat"
+    assert {"openid", "session_key"}.isdisjoint(wx)
+    assert client.post(P + "/auth/wechat/unbind", headers=driver,
+                       json={"username": "driver-wechat", "password": DRIVER_PASSWORD}).status_code == 200
+    assert client.get(P + "/users/me", headers={"Authorization": "Bearer " + wx["access_token"]}).status_code == 401
+    assert client.post(P + "/auth/wechat", json={"code": "after-unbind"}).status_code == 401
+    assert observed == ["before-bind", "binding", "logging-in", "after-unbind"]

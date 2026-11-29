@@ -15,10 +15,13 @@ CATEGORIES = (
 
 
 def upgrade():
-    categories = sa.table("expense_categories", sa.column("code"), sa.column("name"), sa.column("active"))
-    op.bulk_insert(categories, [{"code": code, "name": name, "active": True} for code, name in CATEGORIES])
-    company = sa.table("settings", sa.column("id"), sa.column("name"), sa.column("phone"), sa.column("address"))
-    op.bulk_insert(company, [{"id": 1, "name": "智慧车队", "phone": "", "address": ""}])
+    connection = op.get_bind()
+    connection.execute(sa.text(
+        "INSERT OR IGNORE INTO expense_categories (code, name, active) VALUES (:code, :name, 1)"
+    ), [{"code": code, "name": name} for code, name in CATEGORIES])
+    connection.execute(sa.text(
+        "INSERT OR IGNORE INTO settings (id, name, phone, address) VALUES (1, :name, '', '')"
+    ), {"name": "智慧车队"})
 
 
 def downgrade():

@@ -1,7 +1,10 @@
 from datetime import datetime, timedelta, timezone
+import json
 from typing import Annotated
+from urllib.error import URLError
+from urllib.parse import urlencode
+from urllib.request import urlopen
 
-import httpx
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
@@ -73,17 +76,17 @@ def driver_for(db, user):
 def wechat_identity(settings, code):
     if not settings.wechat_app_id:
         fail(503, "wechat_unavailable", "服务端尚未配置微信登录")
+    parameters = urlencode({
+        "appid": settings.wechat_app_id,
+        "secret": settings.wechat_app_secret.get_secret_value(),
+        "js_code": code,
+        "grant_type": "authorization_code",
+    })
     try:
-        response = httpx.get("https://api.weixin.qq.com/sns/jscode2session", params={
-            "appid": settings.wechat_app_id,
-            "secret": settings.wechat_app_secret.get_secret_value(),
-            "js_code": code,
-            "grant_type": "authorization_code",
-        }, timeout=5)
-        response.raise_for_status()
-        data = response.json()
-    except (httpx.HTTPError, ValueError):
+        with urlopen("https://api.weixin.qq.com/sns/jscode2session?" + parameters, timeout=5) as response:
+            data = json.loads(response.read(32_769))
+    except (URLError, TimeoutError, ValueError, UnicodeError):
         fail(502, "wechat_unavailable", "微信身份验证暂不可用")
-    if not isinstance(data, dict) or data.get("errcode") or not data.get("openid"):
+    if not isinstance(data, dict) or data.get("errcode") or not isinstance(data.get("openid"), str) or not 1 <= len(data["openid"]) <= 128:
         fail(401, "wechat_code_invalid", "微信登录凭证无效，请重试")
     return data["openid"]
