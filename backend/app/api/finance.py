@@ -135,7 +135,7 @@ def reimburse(id: int, body: PaymentInput, db: DB, user: Owner, key: Key):
     def run():
         expense = lookup(db, Expense, id)
         if expense.status != "approved" or expense.payment != "driver":
-            fail(409, "not_reimbursable", "仅已审核通过的司机垫付费用可报销")
+            fail(409, "not_reimbursable", "仅已入账的司机垫付费用可报销")
         if active_reimbursement(db, id):
             fail(409, "already_reimbursed", "该费用已确认报销")
         if not expense.occurred_on <= body.paid_on <= today():

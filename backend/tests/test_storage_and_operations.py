@@ -43,7 +43,6 @@ def create_persisted_business(owner, client):
         "vehicle_id": vehicle, "category_id": categories(client, auth)["fuel"], "amount_fen": 86400,
         "payment": "driver", "occurred_on": on, "submit": True, "attachment_ids": [proof],
     }, 201)["id"]
-    change(client, "POST", f"/expenses/{expense}/decision", owner, {"action": "approve", "revision": 1})
     change(client, "POST", f"/expenses/{expense}/reimbursements", owner, {"paid_on": on, "method": "现金"}, 201)
     income = change(client, "POST", "/incomes", owner, {
         "reference": "persist", "vehicle_id": vehicle, "driver_id": driver, "customer_id": customer,

@@ -19,7 +19,7 @@ export interface PageData<T = RecordData> {
 export const labels: Record<string, string> = {
   active: '运营中', repair: '维修中', inactive: '停运',
   driver: '司机个人垫付', company: '公司直接支付', fuel_card: '公司油卡支付', etc: '公司 ETC 支付',
-  draft: '草稿', pending: '待审核', approved: '已通过', rejected: '已驳回', revoked: '已撤销',
+  draft: '草稿', pending: '待审核', approved: '已入账', post_expense: '提交入账', rejected: '已驳回', revoked: '已撤销',
   none: '无需报销', reimb_pending: '待报销', reimb_paid: '已报销',
   unpaid: '未收款', partial: '部分收款', paid: '已收款',
   submit: '提交审核', approve: '审核通过', reject: '审核驳回', owner_confirm: '老板直接确认',
@@ -35,7 +35,7 @@ export const categoryIcon: Record<string, string> = {
   parking: 'location', tires: 'circle', other: 'more', insurance: 'locked',
 }
 export const paymentOptions = ['driver', 'company', 'fuel_card', 'etc']
-export const expenseStates = ['draft', 'pending', 'approved', 'rejected', 'revoked']
+export const expenseStates = ['draft', 'approved', 'rejected', 'revoked']
 export const receiptStates = ['unpaid', 'partial', 'paid']
 export const reimburseStates = ['none', 'pending', 'paid']
 export function reimburseLabel(state: string) {

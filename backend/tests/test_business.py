@@ -52,15 +52,9 @@ def test_expected_settlement_and_business_total(client, owner):
                 "payment": payment, "occurred_on": day, "details": details, "submit": True,
                 "attachment_ids": list(files)}
         item = change(client, "POST", "/expenses", auth, body, 201, key)
-        assert item["status"] == "pending"
+        assert item["status"] == "approved"
         assert change(client, "POST", "/expenses", auth, body, 201, key)["replayed"]
         assert change(client, "POST", "/expenses", auth, {**body, "amount_fen": 1}, 409, key)["error"]["code"] == "idempotency_conflict"
-        endpoint = f"/expenses/{item['id']}/decision"
-        decision = {"action": "approve", "revision": item["revision"]}
-        decision_key = uuid4().hex
-        change(client, "POST", endpoint, owner, decision, key=decision_key)
-        assert change(client, "POST", endpoint, owner, decision, key=decision_key)["replayed"]
-        change(client, "POST", endpoint, owner, decision, 409)
         return item["id"]
 
     proof = image_upload(client, auth)
@@ -106,7 +100,7 @@ def test_expected_settlement_and_business_total(client, owner):
     assert client.get(P + f"/expenses/{corrected}", headers=auth).json()["corrects_id"] == fuel
 
 
-def test_rejection_isolation_switch_and_invalid_inputs(client, owner, settings):
+def test_direct_booking_isolation_switch_and_invalid_inputs(client, owner, settings):
     vehicle, driver, auth, _ = setup(client, owner)
     other_vehicle = create_vehicle(client, owner, "沪B90219")
     other_driver, other = create_driver(client, owner, "driver-b", other_vehicle)
@@ -125,21 +119,15 @@ def test_rejection_isolation_switch_and_invalid_inputs(client, owner, settings):
     assert client.get(P + endpoint, headers=other).status_code == 404
     assert client.get(P + f"/attachments/{proof}", headers=other).status_code == 404
     assert client.get(P + "/stats/dashboard", headers=other).status_code == 403
-    change(client, "POST", endpoint + "/decision", other, {"revision": 1, "action": "approve"}, 403)
     change(client, "POST", endpoint + "/reimbursements", other, {"method": "现金", "paid_on": day}, 403)
-    change(client, "POST", endpoint + "/decision", owner, {"revision": 1, "action": "reject"}, 422)
-    change(client, "POST", endpoint + "/decision", owner, {"revision": 1, "action": "reject", "note": "补充停车地点"})
     change(client, "PUT", f"/drivers/{other_driver}/assignment", owner, {"vehicle_id": None})
     change(client, "PUT", f"/drivers/{driver}/assignment", owner, {"vehicle_id": other_vehicle})
     change(client, "PUT", endpoint, auth, {**body, "revision": 2, "vehicle_id": other_vehicle}, 409)
-    change(client, "PUT", endpoint, auth, {**body, "revision": 2, "note": "北门停车场"})
-    change(client, "POST", endpoint + "/decision", owner, {"revision": 3, "action": "approve"})
     change(client, "POST", endpoint + "/reimbursements", owner, {"method": "现金", "paid_on": day}, 201)
     assert client.get(P + f"/reimbursements?driver_id={driver}", headers=other).json()["total"] == 0
     item = client.get(P + endpoint, headers=auth).json()
     assert item["vehicle_id"] == vehicle
-    assert [record["action"] for record in item["approvals"]] == ["submit", "reject", "submit", "approve", "reimburse"]
-    assert item["approvals"][1]["note"] == "补充停车地点"
+    assert [record["action"] for record in item["approvals"]] == ["post_expense", "reimburse"]
     assert client.get(P + "/driver/vehicle", headers=auth).json()["vehicle"]["id"] == other_vehicle
     engine = make_engine(settings.db_path)
     with Session(engine) as db:
@@ -215,6 +203,6 @@ def test_draft_attachments_and_submission_transition(client, owner):
     assert client.delete(P + f"/attachments/{first}", headers=auth).status_code == 200
     key = uuid4().hex
     confirmed = change(client, "POST", endpoint + "/submit", auth, {"revision": detail["revision"]}, key=key)
-    assert confirmed["status"] == "pending"
+    assert confirmed["status"] == "approved"
     assert change(client, "POST", endpoint + "/submit", auth, {"revision": detail["revision"]}, key=key)["replayed"]
-    assert client.get(P + "/stats/dashboard", headers=owner).json()["expense_fen"] == 0
+    assert client.get(P + "/stats/dashboard", headers=owner).json()["expense_fen"] == 86400

@@ -6,6 +6,7 @@
   "pages": [
     { "path": "pages/common/login", "style": { "enablePullDownRefresh": false } },
     { "path": "pages/owner/home" },
+    { "path": "pages/owner/analysis" },
     { "path": "pages/owner/vehicles" },
     { "path": "pages/owner/bills" },
     { "path": "pages/owner/approvals" },

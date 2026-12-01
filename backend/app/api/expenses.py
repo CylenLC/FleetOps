@@ -8,13 +8,13 @@ from sqlalchemy import exists, select
 from ..config import today
 from ..expense_details import validate_details
 from ..models import Approval, Category, Driver, Expense, Reimbursement, User, Vehicle
-from ..schemas import Decision, ExpenseEdit, ExpenseInput, Reversal, Revision
+from ..schemas import ExpenseEdit, ExpenseInput, Reversal, Revision
 from ..security import Current, Owner, driver_for
 from .attachments import linked_attachments, metadata, set_attachments
 from .fleet import active_assignment, authorized_on, driver_name
 from .shared import DB, Key, Limit, Page, audit, dump, fail, lookup, operation, page
 
-router = APIRouter(tags=["车辆费用与审批"])
+router = APIRouter(tags=["车辆费用"])
 ExpenseStatus = Literal["draft", "pending", "approved", "rejected", "revoked"]
 ReimbursementStatus = Literal["none", "pending", "paid"]
 
@@ -94,12 +94,8 @@ def prepare(db, user, body, previous=None):
             "driver_id": driver_id, "details": details}
 
 
-def submitted_status(user):
-    return "approved" if user.role == "owner" else "pending"
-
-
 def record_submission(db, user, row):
-    approval(db, user, row, "owner_confirm" if user.role == "owner" else "submit")
+    approval(db, user, row, "owner_confirm" if user.role == "owner" else "post_expense")
 
 
 def check_revision(row, revision):
@@ -167,7 +163,7 @@ def create_expense(body: ExpenseInput, db: DB, user: Current, key: Key):
             if prior.status != "revoked" or prior.vehicle_id != body.vehicle_id:
                 fail(409, "invalid_correction", "更正须对应同一车辆的一笔撤销费用")
         row = Expense(**prepare(db, user, body), reference=f"EX-{uuid4().hex.upper()[:16]}",
-                      status=submitted_status(user) if body.submit else "draft",
+                      status="approved" if body.submit else "draft",
                       created_by=user.id, corrects_id=body.corrects_id)
         db.add(row)
         db.flush()
@@ -194,7 +190,7 @@ def edit_expense(id: int, body: ExpenseEdit, db: DB, user: Current, key: Key):
         set_attachments(db, user, row, body.attachment_ids)
         row.revision += 1
         if body.submit:
-            row.status = submitted_status(user)
+            row.status = "approved"
             record_submission(db, user, row)
         else:
             audit(db, user, "edit_expense", row, {"revision": row.revision})
@@ -213,26 +209,11 @@ def submit(id: int, body: Revision, db: DB, user: Current, key: Key):
         if not lookup(db, Category, row.category_id).active:
             fail(409, "category_inactive", "该费用分类已停用，请更换")
         row.revision += 1
-        row.status = submitted_status(user)
+        row.status = "approved"
         record_submission(db, user, row)
         return {"id": id, "status": row.status, "revision": row.revision}
 
     return operation(db, user, f"expense:{id}:submit", key, body, run)
-
-
-@router.post("/expenses/{id}/decision")
-def decide(id: int, body: Decision, db: DB, user: Owner, key: Key):
-    def run():
-        row = lookup(db, Expense, id)
-        check_revision(row, body.revision)
-        if row.status != "pending":
-            fail(409, "invalid_status", "该费用不在待审核状态")
-        row.status = "approved" if body.action == "approve" else "rejected"
-        row.revision += 1
-        approval(db, user, row, body.action, body.note)
-        return {"id": id, "status": row.status, "revision": row.revision}
-
-    return operation(db, user, f"expense:{id}:decision", key, body, run)
 
 
 @router.post("/expenses/{id}/revoke")

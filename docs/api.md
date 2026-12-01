@@ -16,7 +16,7 @@
 | `/categories`、`/categories/{id}` | GET，认证用户。POST 及 PUT，老板 |
 | `/incomes`、`/incomes/{id}`、`/incomes/{id}/receipts` | GET、POST，老板 |
 | `/expenses`、`/expenses/{id}`、`/expenses/{id}/submit` | GET、POST、PUT，老板或符合记录权限的司机 |
-| `/expenses/{id}/decision`、`/expenses/{id}/revoke` | POST，老板。审核要求版本，驳回及撤销要求原因 |
+| `/expenses/{id}/revoke` | POST，老板。撤销须填写原因 |
 | `/attachments/expenses`、`/attachments/incomes` | POST，multipart 表单字段 `file`。收入凭证仅老板上传 |
 | `/attachments/{uuid}` | GET，鉴权后返回图片内容。DELETE，上传者可以清理自己的未关联图片 |
 | `/reimbursements` | GET，老板查看全部，司机强制限定为本人 |
@@ -24,6 +24,6 @@
 | `/stats/dashboard`、`/stats/reimbursements` | GET，老板 |
 | `/stats/driver` | GET，当前司机 |
 
-登录返回 `access_token` 及用户信息。认证请求使用 `Authorization: Bearer <token>`。分页提供 `page_number`、`limit` 及 `items`、`total`、`page`、`limit`。日期参数使用 ISO 格式。金融写接口、费用创建修改提交审批及撤销使用 `Idempotency-Key`，一次操作重试应复用标识和原参数。费用编辑及审批使用服务端最近返回的 `revision`。
+登录返回 `access_token` 及用户信息。认证请求使用 `Authorization: Bearer <token>`。分页提供 `page_number`、`limit` 及 `items`、`total`、`page`、`limit`。日期参数使用 ISO 格式。金融写接口、费用创建修改提交及撤销使用 `Idempotency-Key`，一次操作重试应复用标识和原参数。费用编辑使用服务端最近返回的 `revision`。
 
 错误形状为 `{"error":{"code":"…","message":"…"}}`，表单验证包含 `fields`，其中有字段路径和提示。账号失效返回 401，角色越权返回 403，司机访问其他司机的具体费用或附件返回 404，重复或状态冲突返回 409，参数错误返回 422，服务暂时不可用返回 503。

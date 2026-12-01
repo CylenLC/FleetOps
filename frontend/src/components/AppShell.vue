@@ -12,7 +12,7 @@ const tabs = computed(() => auth.user?.role === 'driver'
   : [{ key: 'home', text: '首页', icon: 'home', path: 'owner/home' },
     { key: 'vehicles', text: '车辆', icon: 'flag', path: 'owner/vehicles' },
     { key: 'bills', text: '账单', icon: 'wallet', path: 'owner/bills' },
-    { key: 'approvals', text: '审批', icon: 'checkbox', path: 'owner/approvals' },
+    { key: 'approvals', text: '报销', icon: 'wallet', path: 'owner/approvals' },
     { key: 'profile', text: '我的', icon: 'person', path: 'common/profile' }])
 const topInset = uni.getSystemInfoSync().statusBarHeight || 0
 let headerInset = topInset

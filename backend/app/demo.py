@@ -94,7 +94,7 @@ def seed(settings, engine):
                 samples = [("fuel", 86400 + i * 13700, "driver", "approved"),
                            ("repair", 91000 + i * 29000, "company", "approved"),
                            ("toll", 18400 + i * 2500, "etc", "approved"),
-                           ("parking", 5600 + i * 1000, "driver", "pending"),
+                           ("parking", 5600 + i * 1000, "driver", "approved"),
                            ("maintenance", 62000 + i * 12000, "fuel_card", "rejected")]
                 for j, (code, amount, payment, status) in enumerate(samples):
                     occurred = max(day.replace(day=1), day - timedelta(days=i + j * 3))

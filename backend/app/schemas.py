@@ -164,17 +164,6 @@ class Revision(Payload):
     revision: Annotated[int, Field(ge=1)]
 
 
-class Decision(Revision):
-    action: Literal["approve", "reject"]
-    note: Note = ""
-
-    @model_validator(mode="after")
-    def check_reason(self):
-        if self.action == "reject" and not self.note:
-            raise ValueError("请填写驳回原因")
-        return self
-
-
 class Reversal(Payload):
     reason: Annotated[str, Field(min_length=1, max_length=2000)]
 

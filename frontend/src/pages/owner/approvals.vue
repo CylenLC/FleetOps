@@ -7,15 +7,15 @@ import EmptyState from '../../components/EmptyState.vue'
 import LedgerList from '../../components/LedgerList.vue'
 import { requireRole } from '../../stores/auth'
 import { errorMessage, money, type RecordData } from '../../utils/domain'
-const tabs = [{ key: 'pending', label: '待审核' }, { key: 'pending_pay', label: '待报销' }, { key: 'history', label: '报销历史' }]
-const tab = ref('pending')
+const tabs = [{ key: 'pending_pay', label: '待报销' }, { key: 'history', label: '报销历史' }]
+const tab = ref('pending_pay')
 const ledger = ref<InstanceType<typeof LedgerList>>()
 const drivers = ref<RecordData[]>([])
 const driver = ref<number>()
 const busy = ref(false)
 const error = ref('')
 const kind = computed(() => tab.value === 'history' ? 'reimbursements' : 'expenses')
-const scope = computed(() => tab.value === 'pending' ? { status: 'pending' } : tab.value === 'pending_pay'
+const scope = computed(() => tab.value === 'pending_pay'
   ? { reimbursement: 'pending', driver_id: driver.value } : undefined)
 onLoad(query => { if (query?.tab === 'pending_pay') tab.value = 'pending_pay' })
 async function loadDrivers() {
@@ -35,9 +35,8 @@ onPullDownRefresh(refresh)
 onReachBottom(() => ledger.value?.next())
 </script>
 <template>
-  <AppShell title="审批" tab="approvals">
+  <AppShell title="司机报销" tab="approvals">
     <view class="page-content stack">
-      <view class="big-title">费用审核与报销</view>
       <view class="filters"><button role="button" v-for="item in tabs" :key="item.key" class="filter" :class="{ selected: tab === item.key }" @click="tab = item.key">{{ item.label }}</button></view>
       <view v-if="tab === 'pending_pay'" class="card">
         <view class="between"><text class="title">按司机查看待报销</text><button role="button" v-if="driver" class="btn compact" @click="driver = undefined">查看全部</button></view>

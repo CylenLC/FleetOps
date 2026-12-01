@@ -34,7 +34,7 @@ onReachBottom(() => ledger.value?.next())
       <view class="big-title">我的报销</view>
       <EmptyState :busy="busy" :error="error" @retry="refresh" />
       <view v-if="data" class="grid-two">
-        <view v-for="item in [['累计个人垫付', data.advance_fen], ['待审核垫付', data.pending_approval_fen], ['待报销', data.pending_reimbursement_fen], ['已报销', data.reimbursed_fen]]" :key="item[0]" class="card">
+        <view v-for="item in [['累计个人垫付', data.advance_fen], ['待报销', data.pending_reimbursement_fen], ['已报销', data.reimbursed_fen]]" :key="item[0]" class="card">
           <view class="small subtle">{{ item[0] }}</view><view class="number money">¥{{ money(item[1]) }}</view>
         </view>
       </view>

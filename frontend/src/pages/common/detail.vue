@@ -10,7 +10,7 @@ import FieldList from '../../components/FieldList.vue'
 import LedgerList from '../../components/LedgerList.vue'
 import StatusPill from '../../components/StatusPill.vue'
 import { requireRole, useAuth } from '../../stores/auth'
-import { errorMessage, labels, localTime, money, opKey, openPage, reimburseLabel, type RecordData } from '../../utils/domain'
+import { errorMessage, labels, localTime, money, openPage, reimburseLabel, type RecordData } from '../../utils/domain'
 import { detailFields } from '../../utils/forms'
 import { usePaged } from '../../utils/paging'
 
@@ -20,7 +20,6 @@ const id = ref(0)
 const row = ref<RecordData>()
 const metrics = ref<RecordData>()
 const busy = ref(false)
-const actionBusy = ref(false)
 const error = ref('')
 const vehicleRange = ref({ start: '', end: '' })
 const appliedRange = ref<RecordData>({})
@@ -38,8 +37,6 @@ const vehicleSections = [{ id: 'all', name: '全部费用' }, { id: 'income', na
   { id: 'fuel', name: '加油' }, { id: 'repair', name: '维修' }, { id: 'maintenance', name: '保养' }, { id: 'other', name: '其他' }, { id: 'assignments', name: '司机历史' }]
 const typeScope = ref<RecordData>({})
 const combinedScope = computed(() => ({ ...ledgerScope.value, ...typeScope.value }))
-let approvalKey = ''
-let approvalRevision: number | undefined
 
 function form(action: string, target = id.value) { openPage('common/form', { kind: action, id: target }) }
 onLoad(options => { kind.value = options?.kind || ''; id.value = Number(options?.id) || 0 })
@@ -85,24 +82,6 @@ async function section(code: string) {
     if (code === 'assignments') await history.load()
     else await ledger.value?.refresh()
   } catch (e) { error.value = errorMessage(e) }
-}
-function confirm(content: string): Promise<boolean> {
-  return new Promise(resolve => uni.showModal({ title: '请确认', content, confirmText: '确定', cancelText: '取消', confirmColor: '#16583f',
-    success: result => resolve(result.confirm), fail: () => resolve(false) }))
-}
-async function approve() {
-  if (actionBusy.value || !row.value) return
-  actionBusy.value = true
-  error.value = ''
-  try {
-    if (!(await confirm('批准这笔费用并计入车辆经营费用？'))) return
-    const revision = row.value.revision
-    if (approvalRevision !== revision) { approvalRevision = revision; approvalKey = opKey() }
-    await api(endpoint.value + '/decision', 'POST', { action: 'approve', revision }, approvalKey)
-    uni.showToast({ title: '审核通过', icon: 'success' })
-    await reload()
-  } catch (e) { error.value = errorMessage(e) }
-  finally { actionBusy.value = false }
 }
 const detail = computed(() => {
   const x = row.value
@@ -177,7 +156,7 @@ const detail = computed(() => {
         </template>
         <template v-if="kind === 'expenses'">
           <view v-if="['draft', 'rejected'].includes(row.status) && row.created_by === auth.user?.id" class="card"><button role="button" class="btn primary" @click="form('expenses')">{{ row.status === 'rejected' ? '修改并重新提交' : '编辑草稿' }}</button></view>
-          <view v-if="owner && row.status === 'pending'" class="card grid-two"><button role="button" class="btn red" :disabled="actionBusy" @click="form('reject')">驳回费用</button><button role="button" class="btn primary" :disabled="actionBusy" @click="approve">审核通过</button></view>
+
           <view v-if="owner && row.status === 'approved'" class="card stack">
             <button role="button" v-if="row.reimbursement_status === 'pending'" class="btn primary" @click="form('reimburse')">确认报销</button>
             <button role="button" v-if="row.reimbursement" class="btn outline" @click="form('reverse', row.reimbursement.id)">更正报销付款</button>
@@ -190,11 +169,11 @@ const detail = computed(() => {
           <view v-if="row.reimbursement" class="card"><view class="title">报销记录</view><FieldList :entries="[{ label: '已报销', value: '¥' + money(row.reimbursement.amount_fen) },
             { label: '付款日期', value: row.reimbursement.paid_on }, { label: '报销方式', value: row.reimbursement.method }, { label: '备注', value: row.reimbursement.note || '—' }]" /></view>
           <view class="card">
-            <view class="title">审核与操作记录</view>
+            <view class="title">操作记录</view>
             <view v-for="entry in [...row.approvals].reverse()" :key="entry.id" class="row">
               <view class="grow"><view class="between"><StatusPill :value="entry.action" /><text class="small subtle">{{ entry.operator_name }} · {{ localTime(entry.created_at) }}</text></view><text v-if="entry.note" class="small">{{ entry.note }}</text></view>
             </view>
-            <view v-if="!row.approvals.length" class="empty">暂无审批记录</view>
+            <view v-if="!row.approvals.length" class="empty">暂无操作记录</view>
           </view>
         </template>
       </template>

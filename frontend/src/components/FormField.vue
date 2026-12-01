@@ -25,7 +25,9 @@ function change(event: any) { emit('update:modelValue', options.value[Number(eve
     </picker>
     <switch v-else-if="field.type === 'boolean'" :checked="!!modelValue" :disabled="disabled" color="#216b4e" @change="update" />
     <textarea v-else-if="field.type === 'note'" :value="modelValue || ''" :aria-label="field.label" class="field-input" maxlength="2000" :disabled="disabled" :placeholder="field.label" @input="update" />
-    <input v-else :value="modelValue ?? ''" :aria-label="field.label" class="field-input" :type="field.type === 'integer' ? 'number' : field.type === 'decimal' ? 'digit' : 'text'"
+    <input v-else :class="{ 'expense-amount': field.key === 'amount_fen' }" :value="modelValue ?? ''" :aria-label="field.label" class="field-input" :type="field.type === 'integer' ? 'number' : field.type === 'decimal' ? 'digit' : 'text'"
       :password="field.type === 'password'" :placeholder="field.type === 'password' ? '请输入密码' : field.label" :maxlength="field.type === 'password' ? 128 : 200" :disabled="disabled" @input="update" />
   </view>
 </template>
+
+<style scoped>.expense-amount { font-size:24px; }</style>

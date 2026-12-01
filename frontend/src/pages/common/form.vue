@@ -54,6 +54,18 @@ const fields = computed(() => {
   }
   return base
 })
+const moreFields = ref(false)
+const driverExpense = computed(() => expense.value && !owner.value)
+const primaryKeys = ['amount_fen', 'category_id', 'payment']
+const visibleFields = computed(() => driverExpense.value
+  ? primaryKeys.flatMap(key => fields.value.filter(field => field.key === key))
+  : fields.value)
+const extraFields = computed(() => fields.value.filter(field => !primaryKeys.includes(field.key)))
+const currentPlate = computed(() => historyVehicles.value.find(row => row.id === Number(model.value.vehicle_id))?.plate)
+const submitLabel = computed(() => {
+  const amount = fen(model.value.amount_fen)
+  return ['提交', amount ? '¥' + money(amount) : '', selected.value.category_id || '费用'].filter(Boolean).join(' ')
+})
 const specific = computed(() => detailFields[category.value] || [])
 const fuel = computed(() => calculatedFuel(extensions.value.liters, extensions.value.price_per_liter))
 const incomeTotal = computed(() => {
@@ -142,7 +154,7 @@ async function load() {
     } else if (current === 'receipt') {
       source.value = await api('/incomes/' + id.value)
       model.value.amount_fen = yuanInput(source.value?.outstanding_fen)
-    } else if (['reimburse', 'revoke', 'reject'].includes(current)) source.value = await api('/expenses/' + id.value)
+    } else if (['reimburse', 'revoke'].includes(current)) source.value = await api('/expenses/' + id.value)
     if (expense.value && !owner.value) await availableVehicles(model.value.occurred_on, !editing.value)
     if (expense.value && !model.value.category_id && preferredCode.value) {
       const result = await api('/categories', 'GET', { code: preferredCode.value, active: true })
@@ -260,16 +272,15 @@ async function save(submit = true) {
       }
       await api('/auth/wechat/bind', 'POST', { password: payload.password, code: await wechatCode() })
       await auth.refresh()
-    } else if (['receipt', 'reimburse', 'reverse', 'revoke', 'reject'].includes(current)) {
+    } else if (['receipt', 'reimburse', 'reverse', 'revoke'].includes(current)) {
       const targets: Record<string, string> = { receipt: '/incomes/' + id.value + '/receipts', reimburse: '/expenses/' + id.value + '/reimbursements',
-        reverse: '/reimbursements/' + id.value + '/reverse', revoke: '/expenses/' + id.value + '/revoke', reject: '/expenses/' + id.value + '/decision' }
-      if (current === 'reject') Object.assign(payload, { action: 'reject', revision: source.value?.revision })
+        reverse: '/reimbursements/' + id.value + '/reverse', revoke: '/expenses/' + id.value + '/revoke' }
       await api(targets[current], 'POST', payload, keyFor(targets[current], payload))
     } else {
       const row = await api(endpoint, editing.value ? 'PUT' : 'POST', payload)
       if (!editing.value && current === 'drivers') newDriver = row
     }
-    uni.showToast({ title: expense.value ? (submit ? (owner.value ? '费用已确认' : '已提交审核') : (source.value?.status === 'rejected' ? '修改已保存' : '草稿已保存')) : '操作成功', icon: 'success' })
+    uni.showToast({ title: expense.value ? (submit ? '费用已入账' : (source.value?.status === 'rejected' ? '修改已保存' : '草稿已保存')) : '操作成功', icon: 'success' })
     if (newDriver) {
       const driverId = newDriver.id
       uni.redirectTo({ url: '/pages/common/detail?kind=drivers&id=' + driverId })
@@ -291,8 +302,14 @@ async function save(submit = true) {
         <view v-if="correction" class="card small subtle">更正关联原费用 {{ source?.reference }}，请核对金额及凭证。</view>
         <view v-if="camera && attachKind" class="card stack"><view class="title">费用凭证</view><Attachments v-model:ids="attachments" :kind="attachKind" editable camera-first @busy="uploadBusy = $event" @failed="uploadFailed = $event" /></view>
         <view class="card form-group">
-          <template v-for="field in fields" :key="field.key">
-            <FormField v-model="model[field.key]" :field="field" :selected="selected[field.key]" :disabled="busy || (vehicleLocked && field.key === 'vehicle_id')" @selected="selected[field.key] = $event" />
+          <template v-for="field in visibleFields" :key="field.key">
+            <view v-if="driverExpense && field.key === 'payment'" class="field">
+              <text class="field-label">谁付的钱</text>
+              <view class="filters"><button role="button" class="filter" :class="{selected: model.payment === 'driver'}" @click="model.payment = 'driver'">我垫付</button>
+              <button role="button" class="filter" :class="{selected: model.payment !== 'driver'}" @click="model.payment = 'company'">公司付</button></view>
+              <FormField v-if="model.payment !== 'driver'" v-model="model.payment" :field="{ ...field, options: field.options?.filter(item => item.key !== 'driver') }" />
+            </view>
+            <FormField v-else v-model="model[field.key]" :field="field" :selected="selected[field.key]" :disabled="busy || (vehicleLocked && field.key === 'vehicle_id')" @selected="selected[field.key] = $event" />
             <view v-if="field.key === 'amount_fen' && expense && fuel !== null" class="between fuel-hint">
               <text>参考金额 ¥{{ money(fuel) }}<text v-if="fen(model.amount_fen) !== fuel"> · 将保存实际金额</text></text>
               <button role="button" v-if="fen(model.amount_fen) !== fuel" class="btn compact" @click="useSuggested(fuel)">采用参考金额</button>
@@ -307,16 +324,22 @@ async function save(submit = true) {
           <FormField v-for="field in specific" :key="field.key" v-model="extensions[field.key]" :field="field" :disabled="busy" />
         </view>
         <view v-if="!camera && attachKind" class="card stack"><view class="title">凭证图片</view><Attachments v-model:ids="attachments" :kind="attachKind" editable @busy="uploadBusy = $event" @failed="uploadFailed = $event" /></view>
+        <view v-if="driverExpense" class="stack">
+          <button role="button" class="row between" @click="moreFields = !moreFields"><text>{{ currentPlate || '选择车辆' }} · {{ model.occurred_on }}</text><text class="subtle">{{ moreFields ? '收起' : '修改 / 备注' }}</text></button>
+          <view v-if="moreFields || !model.vehicle_id" class="card form-group"><FormField v-for="field in extraFields" :key="field.key" v-model="model[field.key]" :field="field" :disabled="vehicleLocked && field.key === 'vehicle_id'" /></view>
+        </view>
         <view v-if="error" class="inline-error">{{ error }}</view>
-        <view :class="expense ? 'grid-two' : 'stack'">
+        <view class="stack submit-actions">
           <button role="button" v-if="expense" class="btn outline" :disabled="busy || uploadBusy || loadingCategory || (!owner && !linkedVehicle)" @click="save(false)">{{ source?.status === 'rejected' ? '暂存修改' : '保存草稿' }}</button>
-          <button role="button" class="btn primary" :disabled="busy || uploadBusy || loadingCategory || (expense && !owner && !linkedVehicle)" @click="save()">{{ busy ? '正在保存…' : uploadBusy ? '凭证上传中…' : expense ? (owner ? '确认费用' : '提交审核') : kind === 'reject' ? '确认驳回' : title === '登记实际收款' ? '确认收款' : '确认保存' }}</button>
+          <button role="button" class="btn primary" :disabled="busy || uploadBusy || loadingCategory || (expense && !owner && !linkedVehicle)" @click="save()">{{ busy ? '正在保存…' : uploadBusy ? '凭证上传中…' : expense ? (owner ? '确认费用' : submitLabel) : title === '登记实际收款' ? '确认收款' : '确认保存' }}</button>
         </view>
       </template>
     </view>
   </AppShell>
 </template>
 <style scoped>
+.submit-actions .primary { order:-1; }
+
 .form-page { padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
 .fuel-hint { background: #eaf4ec; padding: 7px 9px; border-radius: 8px; font-size: 12px; color: #27674b; }
 .income-total { padding-top: 11px; }

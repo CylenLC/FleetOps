@@ -51,7 +51,7 @@ defineExpose({ refresh: () => load(), next: () => load(false) })
         <label v-if="kind === 'incomes'" class="field"><text class="field-label">客户或业务编号</text><input v-model="filters.q" class="field-input" placeholder="输入关键字" @confirm="load()" /></label>
         <DateFields v-model:start="filters.start" v-model:end="filters.end" />
         <view v-if="kind !== 'reimbursements' && !scope?.status" class="field">
-          <text class="field-label">{{ kind === 'incomes' ? '收款状态' : '审核状态' }}</text>
+          <text class="field-label">{{ kind === 'incomes' ? '收款状态' : '费用状态' }}</text>
           <picker :range="['全部', ...statusOptions.map(i => labels[i])]" :value="statusOptions.indexOf(filters.status) + 1" @change="select('status', statusOptions, $event)"><view class="field-input">{{ labels[filters.status] || '全部' }}</view></picker>
         </view>
         <view v-if="kind === 'expenses' && !scope?.reimbursement" class="field">

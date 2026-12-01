@@ -54,5 +54,4 @@ export const forms: Record<string, { name: string; fields: Field[] }> = {
   reimburse: { name: '确认报销', fields: [field('paid_on', '报销日期', 'date', true), field('method', '报销方式', 'text', true), note] },
   reverse: { name: '更正报销付款', fields: [field('reversed_on', '付款更正日期', 'date', true), field('reason', '更正原因', 'note', true)] },
   revoke: { name: '撤销费用', fields: [field('reason', '撤销原因', 'note', true)] },
-  reject: { name: '驳回费用', fields: [field('note', '驳回原因', 'note', true)] },
 }
