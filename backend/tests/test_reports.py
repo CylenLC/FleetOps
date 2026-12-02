@@ -73,6 +73,7 @@ def test_report_reconciles_rankings_trend_and_books(client, owner):
     assert (result["outstanding_fen"], result["pending_reimbursement_fen"], result["received_fen"]) == (42000, 5000, 30000)
     assert result["comparison"]["income_fen"] == 7000
     assert sum(item["share_bps"] for item in result["categories"]) == 10_000
+    assert {item["code"] for item in result["categories"]} == {"parking", "toll", "fuel"}
     rows = {item["vehicle_id"]: item for item in result["rankings"]}
     assert rows[vehicle]["outstanding_fen"] == 30000
     assert rows[cost_only]["balance_fen"] == -3000 and rows[cost_only]["balance_rate_bps"] is None

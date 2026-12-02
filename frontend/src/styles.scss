@@ -8,9 +8,12 @@ page, .app-shell, .login-page {
   --positive: #246653;
   --waiting: #92551e;
   --danger: #a83735;
-  --chart-income: #317767;
-  --chart-cost: #b56a43;
-  --chart-balance: #304858;
+  --chart-income: #367467;
+  --chart-cost: #ad6647;
+  --chart-balance: #354b58;
+  --chart-negative: #a34c4b;
+  --chart-zero: #aaa398;
+  --chart-track: #eeeae2;
   --gutter: 20px;
   --corner: 5px;
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft Yahei", sans-serif;
@@ -92,3 +95,5 @@ uni-button:where(uni-page-body *)::after { border:0; }
 .report-appear { animation:report-appear 150ms ease-out; }
 @keyframes report-appear { from { opacity:.84; } to { opacity:1; } }
 @media (prefers-reduced-motion:reduce) { .report-appear { animation:none; } }
+
+.viz-row-feedback { background:#f1ede5; }

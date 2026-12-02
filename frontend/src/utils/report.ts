@@ -13,7 +13,7 @@ export type Bucket = Range & Omit<Figures, 'balance_rate_bps'> & { date: string 
 export type VehicleResult = Figures & {
   vehicle_id: number; plate: string; brand: string; model: string; outstanding_fen: number; has_activity: boolean
 }
-export type CategoryResult = { id: number; name: string; amount_fen: number; share_bps: number }
+export type CategoryResult = { id: number; name: string; code?: string; amount_fen: number; share_bps: number }
 export type Report = Figures & {
   start: string | null; end: string | null; grain: string; trend: Bucket[];
   comparison: (Range & Figures) | null;

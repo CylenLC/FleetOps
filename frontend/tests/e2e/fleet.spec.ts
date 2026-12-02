@@ -230,3 +230,121 @@ test('经营分析保留周期，费用与车辆明细承接真实范围', async
   const custom = await (await customRequest).json()
   await expect(page.locator('.summary')).toContainText(custom.start === custom.end ? custom.start : custom.start + ' 至 ' + custom.end)
 })
+
+test('窄屏图表区分负结余、真实零值与无流水，支持横向滑动', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  const auth = await page.request.post('/api/v1/auth/login', { data: { username: 'demo-owner', password: ownerPassword } })
+  expect(auth.ok()).toBeTruthy()
+  const headers = { Authorization: 'Bearer ' + (await auth.json()).access_token }
+  async function newVehicle(prefix: string) {
+    const response = await page.request.post('/api/v1/vehicles', { headers, data: { plate: prefix + String(Date.now()).slice(-5) } })
+    expect(response.ok()).toBeTruthy()
+    return response.json()
+  }
+  const vehicle = await newVehicle('沪测')
+  const zeroVehicle = await newVehicle('沪零')
+  const idleVehicle = await newVehicle('沪闲')
+  const catalog = await page.request.get('/api/v1/categories', { headers })
+  const categories = (await catalog.json()).items
+  const repair = categories.find((row: { code: string }) => row.code === 'repair')
+  const shanghai = new Date(Date.now() + 8 * 3600_000)
+  const first = new Date(Date.UTC(shanghai.getUTCFullYear(), shanghai.getUTCMonth() - 1, 1))
+  const day = first.toISOString().slice(0, 10)
+  async function addExpense(vehicleId: number, categoryId: number, amount: number) {
+    const expense = await page.request.post('/api/v1/expenses', {
+      headers: { ...headers, 'Idempotency-Key': crypto.randomUUID() },
+      data: { vehicle_id: vehicleId, category_id: categoryId, amount_fen: amount, occurred_on: day, payment: 'company', submit: true },
+    })
+    expect(expense.ok()).toBeTruthy()
+  }
+  await addExpense(vehicle.id, repair.id, 100_000_000_000)
+  const customerResponse = await page.request.get('/api/v1/customers', { headers })
+  const customer = (await customerResponse.json()).items[0]
+  const income = await page.request.post('/api/v1/incomes', {
+    headers: { ...headers, 'Idempotency-Key': crypto.randomUUID() },
+    data: { reference:'VIZ-ZERO', vehicle_id:zeroVehicle.id, customer_id:customer.id, trip_date:day, base_fen:100_000 },
+  })
+  expect(income.ok()).toBeTruthy()
+  for (const [index, item] of categories.slice(0, 9).entries()) {
+    await addExpense(zeroVehicle.id, item.id, index === 0 ? 99_992 : 1)
+  }
+
+  await login(page, 'demo-owner', ownerPassword)
+  const vehiclePage = 'common/detail?kind=vehicles&id=' + vehicle.id
+  await path(page, vehiclePage + '&period=custom&start=' + day + '&end=' + day)
+  const plot = page.locator('#vehicle-trend')
+  const canvas = plot.locator('canvas')
+  await expect(plot).toBeVisible()
+  await expect.poll(async () => canvas.evaluate(element => {
+    const chart = element as HTMLCanvasElement
+    const pixels = chart.getContext('2d')?.getImageData(0, 0, chart.width, chart.height).data
+    if (!pixels) return false
+    let expensePixels = 0
+    let incomePixels = 0
+    let pixelsBelowZero = 0
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i] === 54 && pixels[i + 1] === 116 && pixels[i + 2] === 103) incomePixels++
+      if (pixels[i] !== 173 || pixels[i + 1] !== 102 || pixels[i + 2] !== 71) continue
+      expensePixels++
+      if (Math.floor(i / 4 / chart.width) > chart.height * .46) pixelsBelowZero++
+    }
+    return expensePixels > 0 && incomePixels === 0 && pixelsBelowZero === 0
+  })).toBe(true)
+  await plot.tap()
+  await expect(page.locator('.selection')).toContainText('−¥1,000,000,000.00')
+  await expect(page.locator('.selection').getByRole('button', { name:'收入 ¥0.00' })).toBeVisible()
+  const screenshotDir = process.env.FLEETOPS_VIZ_SCREENSHOTS
+  if (screenshotDir) await page.locator('.trend').screenshot({ path: join(screenshotDir, 'negative-single-320.png'), scale:'css' })
+
+  await button(page, '上月').click()
+  await expect(plot).toBeVisible()
+  await expect(page.locator('.selection')).toHaveCount(0)
+  await plot.scrollIntoViewIfNeeded()
+  const bounds = await plot.boundingBox()
+  expect(bounds).toBeTruthy()
+  const session = await page.context().newCDPSession(page)
+  const y = Math.round(bounds!.y + bounds!.height / 2)
+  const from = Math.round(bounds!.x + 48)
+  const to = Math.round(bounds!.x + bounds!.width - 16)
+  await session.send('Input.dispatchTouchEvent', { type:'touchStart', touchPoints:[{ x:from, y }] })
+  await session.send('Input.dispatchTouchEvent', { type:'touchMove', touchPoints:[{ x:from + 40, y }] })
+  await session.send('Input.dispatchTouchEvent', { type:'touchMove', touchPoints:[{ x:to, y }] })
+  await session.send('Input.dispatchTouchEvent', { type:'touchEnd', touchPoints:[] })
+  await session.detach()
+  await expect(page.locator('.selection').getByRole('button', { name:'费用 ¥0.00' })).toBeVisible()
+  await expect(page.locator('.selection').getByRole('button', { name:'收入 ¥0.00' })).toBeVisible()
+  await expect(page.locator('.selected-range')).not.toContainText(day)
+  if (screenshotDir) await page.locator('.trend').screenshot({ path: join(screenshotDir, 'zero-selection-month-320.png'), scale:'css' })
+
+  const yearStart = new Date(first)
+  yearStart.setUTCFullYear(yearStart.getUTCFullYear() - 1)
+  await page.setViewportSize({ width: 430, height: 850 })
+  await path(page, vehiclePage + '&period=custom&start=' + yearStart.toISOString().slice(0, 10) + '&end=' + day)
+  await page.reload()
+  await expect(page.locator('.trend')).toContainText('按月')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(430)
+  if (screenshotDir) await page.locator('.trend').screenshot({ path: join(screenshotDir, 'year-430.png'), scale:'css' })
+
+  await button(page, '本月').click()
+  await expect(page.getByText('此期间暂无经营流水')).toBeVisible()
+  await expect(page.getByText('此期间暂无已入账费用')).toBeVisible()
+  await expect(plot).toHaveCount(0)
+
+  await path(page, 'owner/analysis?period=last_month')
+  await page.reload()
+  const negative = page.locator('.vehicle-result').filter({ hasText:vehicle.plate })
+  const zero = page.locator('.vehicle-result').filter({ hasText:zeroVehicle.plate })
+  const idle = page.locator('.vehicle-result').filter({ hasText:idleVehicle.plate })
+  await expect(negative).toContainText('负结余')
+  await expect(negative.locator('.balance-bar')).toHaveCSS('left', '0px')
+  await expect(zero).toContainText('零结余')
+  await expect(zero.locator('.zero-point')).toBeVisible()
+  await expect(idle).toContainText('无经营数据')
+  await expect(idle.locator('.balance-track')).toHaveCount(0)
+  if (screenshotDir) await negative.screenshot({ path: join(screenshotDir, 'negative-vehicle-430.png'), scale:'css' })
+  await zero.click()
+  await expect(page.locator('.composition-row')).toHaveCount(8)
+  await button(page, '展开其余 1 类').click()
+  await expect(page.locator('.composition-row')).toHaveCount(9)
+  await expect(page.locator('.composition-row').last()).toContainText('<0.1%')
+})

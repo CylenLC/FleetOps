@@ -159,15 +159,15 @@ def dashboard(db, scope, previous=None, *, overview=False):
             "has_activity": row.id in income_vehicle or row.id in expense_vehicle,
         })
     rankings.sort(key=lambda v: (-v["balance_fen"], v["plate"]))
-    categories = db.execute(select(Category.id, Category.name, func.sum(Expense.amount_fen))
-                            .join(Expense).where(*approved).group_by(Category.id, Category.name)
+    categories = db.execute(select(Category.id, Category.name, Category.code, func.sum(Expense.amount_fen))
+                            .join(Expense).where(*approved).group_by(Category.id, Category.name, Category.code)
                             .order_by(func.sum(Expense.amount_fen).desc(), Category.id)).all()
     return {**result, "rankings": rankings, "vehicle_count": len(vehicles),
             "running_vehicle_count": sum(v.status == "active" for v in vehicles),
-            "categories": [{"id": id, "name": name, "amount_fen": value,
+            "categories": [{"id": id, "name": name, "code": code, "amount_fen": value,
                             "share_bps": int((Decimal(value) * 10_000 / summary["expense_fen"]).quantize(
                                 Decimal(1), rounding=ROUND_HALF_UP))}
-                           for id, name, value in categories]}
+                           for id, name, code, value in categories]}
 
 
 def driver_totals(db, driver_id):
