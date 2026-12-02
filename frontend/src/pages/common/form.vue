@@ -19,7 +19,6 @@ const preferredCode = ref('')
 const model = ref<RecordData>({})
 const extensions = ref<RecordData>({})
 const category = ref('')
-const loadingCategory = ref(false)
 const selected = ref<Record<string, string>>({})
 const historyVehicles = ref<RecordData[]>([])
 const linkedVehicle = ref<number | null>(null)
@@ -79,7 +78,6 @@ const requiresOwner = computed(() => !['expenses', 'password', 'wechat'].include
 let lastPayload = ''
 let lastKey = ''
 let vehicleRequest = 0
-let categoryRequest = 0
 let ready = false
 let writingCalculated = false
 let filledByCalculation = false
@@ -158,11 +156,9 @@ async function load() {
     if (expense.value && !owner.value) await availableVehicles(model.value.occurred_on, !editing.value)
     if (expense.value && !model.value.category_id && preferredCode.value) {
       const result = await api('/categories', 'GET', { code: preferredCode.value, active: true })
-      const first = result.items[0]
+      const first = result.items.find((item: RecordData) => item.code === preferredCode.value)
       if (first) {
-        model.value.category_id = first.id
-        selected.value.category_id = first.name
-        category.value = first.code
+        pickLookup('category_id', first)
       }
     }
     ready = true
@@ -175,19 +171,13 @@ watch(() => model.value.occurred_on, day => {
     void availableVehicles(day).catch(e => { error.value = errorMessage(e) })
   }
 })
-watch(() => model.value.category_id, async id => {
-  if (!ready || !expense.value || !id) return
-  const ticket = ++categoryRequest
-  loadingCategory.value = true
-  try {
-    const result = await api('/categories/' + id)
-    if (ticket === categoryRequest && category.value !== result.code) {
-      category.value = result.code
-      extensions.value = {}
-    }
-  } catch (e) { if (ticket === categoryRequest) error.value = errorMessage(e) }
-  finally { if (ticket === categoryRequest) loadingCategory.value = false }
-})
+function pickLookup(key: string, item: RecordData) {
+  if (key !== 'category_id') return
+  if (category.value !== item.code) extensions.value = {}
+  category.value = item.code
+  selected.value.category_id = item.name
+  model.value.category_id = item.id
+}
 watch(fuel, value => {
   if (!ready || value === null || category.value !== 'fuel' || (model.value.amount_fen && !filledByCalculation)) return
   useSuggested(value)
@@ -232,7 +222,7 @@ function keyFor(endpoint: string, payload: RecordData) {
   return lastKey
 }
 async function save(submit = true) {
-  if (busy.value || loading.value || loadingCategory.value || uploadBusy.value) return
+  if (busy.value || loading.value || uploadBusy.value) return
   error.value = ''
   busy.value = true
   try {
@@ -296,12 +286,16 @@ async function save(submit = true) {
       <EmptyState :busy="loading" :error="loadError" @retry="load" />
       <template v-if="!loading && !loadError">
         <view v-if="expense && !owner && !linkedVehicle" class="inline-error">当前没有绑定车辆，请联系老板分配后再登记费用。</view>
+        <view v-if="driverExpense" class="entry-context stack">
+          <button role="button" class="between context-toggle" @click="moreFields = !moreFields"><text>{{ currentPlate || '选择车辆' }} · {{ model.occurred_on }}</text><text class="subtle">{{ moreFields ? '收起' : '日期 / 备注' }}</text></button>
+          <view v-if="moreFields || !model.vehicle_id" class="card form-group"><FormField v-for="field in extraFields" :key="field.key" v-model="model[field.key]" :field="field" :disabled="vehicleLocked && field.key === 'vehicle_id'" /></view>
+        </view>
         <view v-if="kind === 'assignment'" class="card small subtle">每名司机同一时间可驾驶一辆车。更换车辆时会保留原分配历史。</view>
         <view v-if="['receipt', 'reimburse'].includes(kind)" class="card between"><text>{{ kind === 'receipt' ? '当前待收款' : '本次全额报销' }}</text><text class="number money">¥{{ money(paymentAmount) }}</text></view>
         <view v-if="['reverse', 'revoke'].includes(kind)" class="card warn">{{ kind === 'reverse' ? '请先在线下完成退款或付款更正，再在这里登记。' : '撤销后，该费用将从经营费用中扣除，原凭证及审核记录仍可查看。' }}</view>
         <view v-if="correction" class="card small subtle">更正关联原费用 {{ source?.reference }}，请核对金额及凭证。</view>
         <view v-if="camera && attachKind" class="card stack"><view class="title">费用凭证</view><Attachments v-model:ids="attachments" :kind="attachKind" editable camera-first @busy="uploadBusy = $event" @failed="uploadFailed = $event" /></view>
-        <view class="card form-group">
+        <view class="form-group entry-fields">
           <template v-for="field in visibleFields" :key="field.key">
             <view v-if="driverExpense && field.key === 'payment'" class="field">
               <text class="field-label">谁付的钱</text>
@@ -309,7 +303,7 @@ async function save(submit = true) {
               <button role="button" class="filter" :class="{selected: model.payment !== 'driver'}" @click="model.payment = 'company'">公司付</button></view>
               <FormField v-if="model.payment !== 'driver'" v-model="model.payment" :field="{ ...field, options: field.options?.filter(item => item.key !== 'driver') }" />
             </view>
-            <FormField v-else v-model="model[field.key]" :field="field" :selected="selected[field.key]" :disabled="busy || (vehicleLocked && field.key === 'vehicle_id')" @selected="selected[field.key] = $event" />
+            <FormField v-else v-model="model[field.key]" :field="field" :selected="selected[field.key]" :disabled="busy || (vehicleLocked && field.key === 'vehicle_id')" @selected="selected[field.key] = $event" @picked="pickLookup(field.key, $event)" />
             <view v-if="field.key === 'amount_fen' && expense && fuel !== null" class="between fuel-hint">
               <text>参考金额 ¥{{ money(fuel) }}<text v-if="fen(model.amount_fen) !== fuel"> · 将保存实际金额</text></text>
               <button role="button" v-if="fen(model.amount_fen) !== fuel" class="btn compact" @click="useSuggested(fuel)">采用参考金额</button>
@@ -323,15 +317,11 @@ async function save(submit = true) {
           <view class="title">费用详情 <text class="small subtle">选填</text></view>
           <FormField v-for="field in specific" :key="field.key" v-model="extensions[field.key]" :field="field" :disabled="busy" />
         </view>
-        <view v-if="!camera && attachKind" class="card stack"><view class="title">凭证图片</view><Attachments v-model:ids="attachments" :kind="attachKind" editable @busy="uploadBusy = $event" @failed="uploadFailed = $event" /></view>
-        <view v-if="driverExpense" class="stack">
-          <button role="button" class="row between" @click="moreFields = !moreFields"><text>{{ currentPlate || '选择车辆' }} · {{ model.occurred_on }}</text><text class="subtle">{{ moreFields ? '收起' : '修改 / 备注' }}</text></button>
-          <view v-if="moreFields || !model.vehicle_id" class="card form-group"><FormField v-for="field in extraFields" :key="field.key" v-model="model[field.key]" :field="field" :disabled="vehicleLocked && field.key === 'vehicle_id'" /></view>
-        </view>
+        <view v-if="!camera && attachKind" class="card stack"><view class="title">原始凭证</view><Attachments v-model:ids="attachments" :kind="attachKind" editable @busy="uploadBusy = $event" @failed="uploadFailed = $event" /></view>
         <view v-if="error" class="inline-error">{{ error }}</view>
         <view class="stack submit-actions">
-          <button role="button" v-if="expense" class="btn outline" :disabled="busy || uploadBusy || loadingCategory || (!owner && !linkedVehicle)" @click="save(false)">{{ source?.status === 'rejected' ? '暂存修改' : '保存草稿' }}</button>
-          <button role="button" class="btn primary" :disabled="busy || uploadBusy || loadingCategory || (expense && !owner && !linkedVehicle)" @click="save()">{{ busy ? '正在保存…' : uploadBusy ? '凭证上传中…' : expense ? (owner ? '确认费用' : submitLabel) : title === '登记实际收款' ? '确认收款' : '确认保存' }}</button>
+          <button role="button" v-if="expense" class="draft-link" :disabled="busy || uploadBusy || (!owner && !linkedVehicle)" @click="save(false)">{{ source?.status === 'rejected' ? '暂存修改' : '保存草稿' }}</button>
+          <button role="button" class="btn primary" :disabled="busy || uploadBusy || (expense && !owner && !linkedVehicle)" @click="save()">{{ busy ? '正在保存…' : uploadBusy ? '凭证上传中…' : expense ? (owner ? '确认费用' : submitLabel) : title === '登记实际收款' ? '确认收款' : '确认保存' }}</button>
         </view>
       </template>
     </view>
@@ -343,4 +333,8 @@ async function save(submit = true) {
 .form-page { padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
 .fuel-hint { background: #eaf4ec; padding: 7px 9px; border-radius: 8px; font-size: 12px; color: #27674b; }
 .income-total { padding-top: 11px; }
+.context-toggle { width:100%; min-height:44px; color:var(--muted); text-align:left; font-size:13px; }
+.entry-context { border-bottom:1px solid var(--line); }
+.draft-link { min-height:44px; color:var(--muted); }
+.entry-fields { padding-bottom:8px; }
 </style>

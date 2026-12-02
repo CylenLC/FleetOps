@@ -35,19 +35,18 @@ function navigateBack() {
     <view class="topbar" :style="{ paddingTop: headerInset + 'px' }">
       <view class="topbar-inner">
         <button role="button" v-if="back" class="header-icon" aria-label="返回" @click="navigateBack"><uni-icons aria-hidden="true" type="left" size="21" color="#1b4c3b" /></button>
-        <view v-else class="brand-mark"><uni-icons aria-hidden="true" type="flag-filled" size="17" color="#fff" /></view>
+        <view v-else class="mast"><text class="binding" /><text>FleetOps</text></view>
         <view class="header-text">
           <view class="header-title">{{ title }}</view>
           <view v-if="subtitle" class="header-meta">{{ subtitle }}</view>
         </view>
-        <view v-if="tab" class="role-mark">{{ auth.user?.role === 'driver' ? '司机端' : '老板端' }}</view>
       </view>
     </view>
     <view class="shell-inner"><slot /></view>
     <view v-if="tab" class="bottom-bar">
       <view class="bottom-inner">
         <button role="button" v-for="item in tabs" :key="item.key" :class="{ active: tab === item.key }" class="nav-item" @click="navigate(item.path, item.key)">
-          <view class="nav-icon"><uni-icons aria-hidden="true" :type="item.icon" size="21" :color="tab === item.key ? '#16593f' : '#61756c'" /></view>
+          <view class="nav-icon"><uni-icons aria-hidden="true" :type="item.icon" size="21" :color="tab === item.key ? '#a64a29' : '#636b6d'" /></view>
           <text>{{ item.text }}</text>
         </button>
       </view>
@@ -56,24 +55,17 @@ function navigateBack() {
 </template>
 
 <style scoped>
-.app-shell { min-height: 100vh; }
-.has-tabs { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
-.topbar { position: sticky; top: 0; z-index: 8; background: #fbfdfa; border-bottom: 1px solid #e3ebe4; }
-.topbar-inner { max-width: 720px; margin: 0 auto; min-height: 58px; display: flex; align-items: center; padding: 8px 16px; gap: 9px; }
-.header-title { font-size: 18px; font-weight: 800; letter-spacing: -.25px; }
-.header-meta { color: #6b7e73; font-size: 11px; line-height: 1.2; }
-.header-icon, .brand-mark { width: 35px; height: 35px; display: flex; align-items: center; justify-content: center; border-radius: 10px; }
-.brand-mark { background: #16583f; }
-.header-icon { background: #eaf2ec; }
-.role-mark { margin-left: auto; color: #32674f; background: #e5f1e9; padding: 4px 8px; border-radius: 6px; font-size: 11px; }
-.shell-inner { max-width: 720px; margin: 0 auto; }
-.bottom-bar { position: fixed; z-index: 10; left: 0; right: 0; bottom: 0; padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid #dfe9e1; background: #fff; }
-.bottom-inner { display: flex; max-width: 720px; margin: 0 auto; align-items: center; min-height: 62px; padding: 3px 9px; }
-.nav-item { flex: 1; color: #61756c; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 11px; gap: 1px; min-height: 50px; }
-.nav-icon { width: 42px; height: 27px; border-radius: 8px; display: flex; align-items: center; justify-content: center; }
-.nav-item.active { color: #16593f; font-weight: 750; }
-.nav-item.active .nav-icon { background: #e6f1e9; }
-/* #ifdef MP-WEIXIN */
-.role-mark { margin-left: 4px; }
-/* #endif */
+.app-shell { min-height:100vh; }
+.has-tabs { padding-bottom:calc(62px + env(safe-area-inset-bottom)); }
+.topbar { position:sticky; top:0; z-index:8; background:var(--paper); border-bottom:1px solid var(--line); }
+.topbar-inner,.bottom-inner,.shell-inner { max-width:720px; margin:0 auto; }
+.topbar-inner { min-height:48px; display:flex; align-items:center; gap:14px; padding:0 var(--gutter); }
+.header-title { font-size:15px; font-weight:600; }
+.mast + .header-text { border-left:1px solid var(--line); padding-left:12px; color:var(--muted); }
+.header-icon { width:34px; min-height:44px; display:flex; align-items:center; }
+.bottom-bar { position:fixed; bottom:0; left:0; right:0; border-top:1px solid var(--line); z-index:10; background:var(--paper); padding-bottom:env(safe-area-inset-bottom); }
+.bottom-inner { display:flex; }
+.nav-item { flex:1; min-height:57px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; color:var(--muted); font-size:12px; }
+.nav-icon { line-height:23px; }
+.nav-item.active { color:var(--mark); font-weight:700; }
 </style>

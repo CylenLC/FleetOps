@@ -21,9 +21,9 @@ function draw() {
       ] : [{ data: props.points.map((p, i) => ({ name: p.name, value: p.amount_fen / 100, color: colors[i % colors.length] })) }]
       new UCharts({
         type: props.type, context, width: value.width, height: value.height, pixelRatio: 1,
-        categories, series, color: colors, animation: false, background: '#fff',
+        categories, series, color: colors, animation: false, background: '#fbfaf7',
         padding: trend ? [12, 21, 7, 3] : [4, 4, 4, 4],
-        fontColor: '#6b8174', fontSize: 10, dataLabel: false, dataPointShape: trend && categories.length <= 7, legend: { show: false },
+        fontColor: '#636b6d', fontSize: 10, dataLabel: false, dataPointShape: trend && categories.length <= 7, legend: { show: false },
         xAxis: { disableGrid: true, labelCount: Math.min(categories.length, 6), axisLineColor: '#e6eee8' },
         yAxis: { gridType: 'dash', gridColor: '#e5eee8', splitNumber: 4, data: [{ min: 0 }] },
         extra: { line: { width: 2 }, ring: { ringWidth: 24, border: true, borderWidth: 2, borderColor: '#fff' } },

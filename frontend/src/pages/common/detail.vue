@@ -18,6 +18,10 @@ const auth = useAuth()
 const kind = ref('')
 const id = ref(0)
 const row = ref<RecordData>()
+const showHistory = ref(false)
+const showDetails = ref(false)
+const showCorrections = ref(false)
+const chooseDates = ref(false)
 const metrics = ref<RecordData>()
 const busy = ref(false)
 const error = ref('')
@@ -108,15 +112,24 @@ const detail = computed(() => {
     <view class="page-content stack">
       <EmptyState :busy="busy && !row" :error="error" @retry="reload" />
       <template v-if="row">
-        <view class="card stack">
+        <view class="document-head stack">
           <view class="between">
-            <view class="big-title">{{ row.plate && kind === 'vehicles' ? row.plate : row.name || row.category_name || row.customer_name }}</view>
+            <view :class="kind === 'vehicles' ? 'plate big-title' : 'big-title'">{{ row.plate && kind === 'vehicles' ? row.plate : row.name || row.category_name || row.customer_name }}</view>
             <StatusPill v-if="row.status" :value="row.status" /><StatusPill v-if="row.receipt_status" :value="row.receipt_status" />
             <text v-if="kind === 'drivers'" class="pill" :class="row.active ? 'good' : 'wait'">{{ row.active ? '已启用' : '已停用' }}</text>
           </view>
           <view v-if="kind === 'expenses'" class="between"><view class="number amount">¥{{ money(row.amount_fen) }}</view><StatusPill :value="reimburseLabel(row.reimbursement_status)" /></view>
           <view v-if="kind === 'incomes'" class="number amount">¥{{ money(row.total_fen) }}</view>
-          <FieldList :entries="detail" />
+          <template v-if="kind === 'expenses'">
+            <view class="receipt-context"><text>{{ row.plate }} · {{ row.driver_name || '公司' }}</text><text>{{ row.occurred_on }} · {{ labels[row.payment] }}</text><text v-if="row.note">{{ row.note }}</text></view>
+            <text v-if="row.status === 'rejected'" class="danger">{{ [...row.approvals].reverse().find(item => item.action === 'reject')?.note }}</text>
+          </template>
+          <view v-if="kind === 'vehicles'" class="receipt-context"><text>{{ [row.brand, row.model].filter(Boolean).join(' · ') }}</text><text>当前司机 · {{ row.driver_name || '未分配' }}</text></view>
+          <template v-if="kind === 'vehicles' || kind === 'expenses'">
+            <button role="button" class="disclosure" @click="showDetails = !showDetails">{{ kind === 'vehicles' ? '车辆档案' : '单据明细' }} {{ showDetails ? '−' : '＋' }}</button>
+            <FieldList v-if="showDetails" :entries="detail" />
+          </template>
+          <FieldList v-else :entries="detail" />
           <view v-if="kind === 'vehicles'" class="grid-two"><button role="button" class="btn outline" @click="form('vehicles')">编辑车辆</button><button role="button" class="btn" @click="openPage('common/form', { kind: 'expenses', vehicle_id: row.id, plate: row.plate })">登记车辆费用</button></view>
           <view v-if="kind === 'drivers'" class="stack">
             <view class="grid-two"><button role="button" class="btn outline" @click="form('drivers')">编辑司机</button><button role="button" class="btn primary" :disabled="!row.active" @click="form('assignment')">分配车辆</button></view>
@@ -125,11 +138,11 @@ const detail = computed(() => {
         </view>
         <template v-if="kind === 'vehicles'">
           <view class="card stack">
-            <view class="between"><view class="title">车辆收支</view><text class="subtle small">{{ appliedRange.start ? '所选期间' : '累计' }}</text></view>
-            <DateFields v-model:start="vehicleRange.start" v-model:end="vehicleRange.end" />
-            <view class="grid-two"><button role="button" class="btn outline compact" @click="scopeDates(true)">全部日期</button><button role="button" class="btn compact" @click="scopeDates()">查看期间</button></view>
-            <view v-if="metrics" class="column-three">
-              <view v-for="item in [['运输收入', metrics.income_fen], ['经营费用', metrics.expense_fen], ['经营结余', metrics.balance_fen]]" :key="item[0]"><text class="subtle small">{{ item[0] }}</text><view class="number">¥{{ money(item[1]) }}</view></view>
+            <view class="between"><view class="title">车辆收支</view><button role="button" class="btn compact" @click="chooseDates = !chooseDates">{{ appliedRange.start ? appliedRange.start + ' 至 ' + appliedRange.end : '累计 · 选择期间' }}</button></view>
+            <DateFields v-if="chooseDates" v-model:start="vehicleRange.start" v-model:end="vehicleRange.end" />
+            <view v-if="chooseDates" class="grid-two"><button role="button" class="btn outline compact" @click="scopeDates(true)">全部日期</button><button role="button" class="btn compact" @click="scopeDates()">查看期间</button></view>
+            <view v-if="metrics" class="vehicle-figures">
+              <view v-for="item in [['运输收入', metrics.income_fen], ['经营费用', metrics.expense_fen], ['经营结余', metrics.balance_fen]]" :key="item[0]" class="between row"><text class="subtle small">{{ item[0] }}</text><view class="number">¥{{ money(item[1]) }}</view></view>
             </view>
           </view>
           <view class="filters"><button role="button" v-for="item in vehicleSections" :key="item.id" class="filter" :class="{ selected: vehicleTab === item.id }" @click="section(item.id)">{{ item.name }}</button></view>
@@ -142,7 +155,7 @@ const detail = computed(() => {
           <button role="button" v-if="historyMore && !historyLoading" class="btn compact" @click="history.load(false)">加载更多</button>
         </view>
         <template v-if="kind === 'expenses' || kind === 'incomes'">
-          <view class="card stack"><view class="title">凭证图片</view><Attachments :ids="attachmentIds" :key="kind + row.id + attachmentIds.join(',')" /></view>
+          <view class="card stack"><view class="title">原始凭证 <text class="small subtle">{{ attachmentIds.length }} 张</text></view><Attachments :ids="attachmentIds" :key="kind + row.id + attachmentIds.join(',')" /></view>
         </template>
         <template v-if="kind === 'incomes'">
           <view class="card stack">
@@ -158,9 +171,12 @@ const detail = computed(() => {
           <view v-if="['draft', 'rejected'].includes(row.status) && row.created_by === auth.user?.id" class="card"><button role="button" class="btn primary" @click="form('expenses')">{{ row.status === 'rejected' ? '修改并重新提交' : '编辑草稿' }}</button></view>
 
           <view v-if="owner && row.status === 'approved'" class="card stack">
-            <button role="button" v-if="row.reimbursement_status === 'pending'" class="btn primary" @click="form('reimburse')">确认报销</button>
+            <button role="button" v-if="row.reimbursement_status === 'pending'" class="btn primary" @click="form('reimburse')">确认报销 ¥{{ money(row.amount_fen) }}</button>
+            <button role="button" class="disclosure" @click="showCorrections = !showCorrections">更正记录 {{ showCorrections ? '−' : '＋' }}</button>
+            <template v-if="showCorrections">
             <button role="button" v-if="row.reimbursement" class="btn outline" @click="form('reverse', row.reimbursement.id)">更正报销付款</button>
             <button role="button" v-else class="btn red" @click="form('revoke')">撤销费用</button>
+            </template>
           </view>
           <view v-if="owner && row.status === 'revoked'" class="card">
             <button v-if="row.corrected_by_id" role="button" class="btn outline" @click="openPage('common/detail', { kind: 'expenses', id: row.corrected_by_id })">查看关联更正</button>
@@ -169,11 +185,13 @@ const detail = computed(() => {
           <view v-if="row.reimbursement" class="card"><view class="title">报销记录</view><FieldList :entries="[{ label: '已报销', value: '¥' + money(row.reimbursement.amount_fen) },
             { label: '付款日期', value: row.reimbursement.paid_on }, { label: '报销方式', value: row.reimbursement.method }, { label: '备注', value: row.reimbursement.note || '—' }]" /></view>
           <view class="card">
-            <view class="title">操作记录</view>
+            <button role="button" class="disclosure" @click="showHistory = !showHistory">处理历史 · {{ row.approvals.length }} 条 {{ showHistory ? '−' : '＋' }}</button>
+            <template v-if="showHistory">
             <view v-for="entry in [...row.approvals].reverse()" :key="entry.id" class="row">
               <view class="grow"><view class="between"><StatusPill :value="entry.action" /><text class="small subtle">{{ entry.operator_name }} · {{ localTime(entry.created_at) }}</text></view><text v-if="entry.note" class="small">{{ entry.note }}</text></view>
             </view>
             <view v-if="!row.approvals.length" class="empty">暂无操作记录</view>
+            </template>
           </view>
         </template>
       </template>
@@ -181,7 +199,9 @@ const detail = computed(() => {
   </AppShell>
 </template>
 <style scoped>
-.amount { font-size: 29px; color: #1a664a; }
-.column-three { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; }
-.column-three .number { overflow-wrap: anywhere; }
+.document-head { border-top:3px double var(--ink); padding:18px 0 0; gap:10px; }
+.amount { font-size:clamp(26px,8vw,38px); overflow-wrap:anywhere; }
+.receipt-context { display:flex; flex-direction:column; gap:4px; color:var(--muted); font-size:14px; }
+.disclosure { min-height:42px; text-align:left; color:var(--muted); font-size:14px; width:100%; }
+.vehicle-figures .row { min-height:38px; padding:6px 0; }
 </style>

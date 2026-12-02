@@ -22,7 +22,7 @@ function open(id?: number) { openPage(id && kind.value === 'drivers' ? 'common/d
 <template>
   <AppShell :title="title" back>
     <view class="page-content stack">
-      <view class="between"><text class="big-title">{{ title }}</text><button role="button" class="btn primary compact" @click="open()">新增{{ names[kind] }}</button></view>
+      <view class="between"><text class="big-title">{{ names[kind] }}名录</text><button role="button" class="btn primary compact" @click="open()">新增{{ names[kind] }}</button></view>
       <view class="card stack">
         <view class="flex"><input v-model="q" class="field-input grow" aria-label="搜索" :placeholder="'搜索' + names[kind]" confirm-type="search" @confirm="load()" /><button role="button" class="btn compact" @click="load()">搜索</button></view>
         <text class="small subtle">共 {{ count }} 条</text>

@@ -40,7 +40,7 @@ onPullDownRefresh(refresh)
   <AppShell title="我的" tab="profile">
     <view class="page-content stack">
       <view class="card stack">
-        <view class="flex"><view class="icon-box"><uni-icons aria-hidden="true" type="person-filled" size="24" color="#25684e" /></view><view><view class="title">{{ auth.user?.name }}</view><text class="small subtle">{{ auth.user?.role === 'owner' ? company?.name : '司机' }}</text></view></view>
+        <view class="flex"><view><view class="big-title">{{ auth.user?.name }}</view><text class="small subtle">{{ auth.user?.role === 'owner' ? company?.name : '司机' }}</text></view></view>
         <view class="rule" />
         <view class="between"><text class="subtle">登录账号</text><text class="strong">{{ auth.user?.username }}</text></view>
         <template v-if="auth.user?.role === 'driver'"><view class="between"><text class="subtle">联系电话</text><text>{{ auth.user?.phone || '—' }}</text></view><view class="between"><text class="subtle">当前车辆</text><text>{{ vehicle?.plate || '未分配' }}</text></view></template>
@@ -48,9 +48,9 @@ onPullDownRefresh(refresh)
       <view v-if="error" class="inline-error between"><text>{{ error }}</text><button role="button" class="btn compact" @click="refresh">重试</button></view>
       <view class="card">
         <template v-if="auth.user?.role === 'owner'">
-          <button role="button" v-for="item in ownerLinks" :key="item.kind" class="row profile-row" @click="openPage('common/' + item.page, { kind: item.kind })"><uni-icons aria-hidden="true" :type="item.icon" size="19" color="#326c53" /><text class="grow strong">{{ item.name }}</text><uni-icons aria-hidden="true" type="right" size="14" color="#6e8578" /></button>
+          <button role="button" v-for="item in ownerLinks" :key="item.kind" class="row profile-row" @click="openPage('common/' + item.page, { kind: item.kind })"><text class="grow strong">{{ item.name }}</text><uni-icons aria-hidden="true" type="right" size="14" color="#6e8578" /></button>
         </template>
-        <button role="button" class="row profile-row" @click="openPage('common/form', { kind: 'password' })"><uni-icons aria-hidden="true" type="locked" size="19" color="#326c53" /><text class="grow strong">修改密码</text><uni-icons aria-hidden="true" type="right" size="14" color="#6e8578" /></button>
+        <button role="button" class="row profile-row" @click="openPage('common/form', { kind: 'password' })"><text class="grow strong">修改密码</text><uni-icons aria-hidden="true" type="right" size="14" color="#6e8578" /></button>
         <button role="button" v-if="wechat && auth.user?.role === 'driver'" class="row profile-row" @click="openPage('common/form', { kind: 'wechat' })"><uni-icons aria-hidden="true" type="weixin" size="19" color="#326c53" /><text class="grow strong">{{ auth.user.wechat_bound ? '解绑微信' : '绑定微信' }}</text><uni-icons aria-hidden="true" type="right" size="14" color="#6e8578" /></button>
       </view>
       <button role="button" class="btn outline danger" :disabled="busy" @click="logout">退出登录</button>

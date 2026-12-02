@@ -56,8 +56,8 @@ onPullDownRefresh(load)
   <AppShell title="经营分析" back>
     <view class="page-content stack">
       <view class="between intro">
-        <view><view class="big-title">统计期间</view><text class="subtle small">{{ data?.start || start }} 至 {{ data?.end || end }}</text></view>
-        <view v-if="data" class="fleet-count"><uni-icons aria-hidden="true" type="flag" color="#317357" size="15" /><text>{{ data.running_vehicle_count }} / {{ data.vehicle_count }} 辆运营</text></view>
+        <view><view class="big-title">经营报表</view><text class="subtle small">{{ data?.start || start }} 至 {{ data?.end || end }}</text></view>
+        <view v-if="data" class="fleet-count"><text>{{ data.running_vehicle_count }} / {{ data.vehicle_count }} 辆运营</text></view>
       </view>
       <view class="card range">
         <view class="filters"><button role="button" v-for="item in periods" :key="item.key" class="filter" :class="{ selected: period === item.key }" @click="choose(item.key)">{{ item.name }}</button></view>
@@ -73,8 +73,8 @@ onPullDownRefresh(load)
       <EmptyState :busy="busy && !data" :error="error" @retry="load" />
       <template v-if="data">
         <view class="hero">
-          <view class="between hero-caption"><text>所选期间经营结余</text><uni-icons aria-hidden="true" type="bars" size="20" color="#a9d4bd" /></view>
-          <view class="hero-money number">¥{{ money(data.balance_fen) }}</view>
+          <view class="between hero-caption"><text>期间经营结余</text></view>
+          <view class="hero-money number" :class="{ danger:data.balance_fen < 0 }">¥{{ money(data.balance_fen) }}</view>
           <view class="hero-breakdown">
             <view><view>运输收入</view><text class="number">¥{{ money(data.income_fen) }}</text></view>
             <view><view>经营费用</view><text class="number">¥{{ money(data.expense_fen) }}</text></view>
@@ -106,27 +106,15 @@ onPullDownRefresh(load)
   </AppShell>
 </template>
 <style scoped>
-.intro { margin-bottom: 2px; }
-.fleet-count { display: flex; align-items: center; gap: 4px; background: #e5efe8; color: #31664e; padding: 6px 8px; border-radius: 8px; font-size: 11px; white-space: nowrap; }
-.range { padding: 8px; }
-.range .filter { flex: 1; white-space: nowrap; }
-.custom-range { margin-top: 10px; }
-.dimension-row { margin-top: 6px; justify-content: flex-end; }
-.hero { background: #144936; color: #fff; border-radius: 18px; padding: 17px 18px 16px; }
-.hero-caption { color: #c4e3d0; font-size: 13px; }
-.hero-money { font-size: 36px; line-height: 1.3; margin: 2px 0 14px; overflow-wrap: anywhere; }
-.hero-breakdown { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding-top: 10px; border-top: 1px solid #39725a; color: #c4e3d0; font-size: 11px; }
-.hero-breakdown .number { color: #fff; font-size: 16px; }
-.mini-metric { padding: 10px 13px; border-radius: 12px; }
-.metric-value { font-size: 17px; margin-top: 1px; overflow-wrap: anywhere; }
-.todo-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; }
-.todo { width: 100%; text-align: left; padding: 8px; border-radius: 9px; background: #fbf3e6; }
-.todo .strong { display: block; font-size: 12px; }
-.quick-grid { display: grid; grid-template-columns: repeat(4,1fr); }
-.quick { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; font-weight: 650; }
-.category-layout { display: flex; align-items: center; gap: 11px; }
-.chart-panel { width: 45%; }
-.category-legend { gap: 5px; }
-.rank { width: 100%; }
-.rank-index { width: 25px; height: 25px; border-radius: 7px; background: #e9f3eb; color: #31694e; display: flex; justify-content: center; align-items: center; font-size: 11px; }
+.fleet-count { font-size:12px; color:var(--muted); }
+.range { padding:0 0 8px; border-top:0; } .range .filter { flex:1; white-space:nowrap; }
+.custom-range { margin-top:12px; } .dimension-row { margin-top:8px; justify-content:flex-end; }
+.hero { padding:16px 0 12px; border-top:3px double var(--ink); border-bottom:1px solid var(--line); }
+.hero-caption { font-size:14px; color:var(--muted); }
+.hero-money { font-size:clamp(26px,8vw,38px); margin:4px 0 14px; overflow-wrap:anywhere; }
+.hero-breakdown { display:flex; justify-content:space-between; gap:10px; font-size:13px; }
+.hero-breakdown .number { font-size:16px; }
+.category-layout { display:flex; align-items:center; gap:16px; margin-top:12px; }
+.chart-panel { width:40%; } .category-legend { gap:8px; } .rank { width:100%; }
+.rank-index { font-family:var(--digits); color:var(--muted); min-width:24px; }
 </style>

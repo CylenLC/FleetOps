@@ -22,7 +22,7 @@
     "navigationStyle": "custom",
     "navigationBarTitleText": "智慧车队",
     "navigationBarTextStyle": "black",
-    "backgroundColor": "#f2f5f2",
+    "backgroundColor": "#fbfaf7",
     "enablePullDownRefresh": true,
     "onReachBottomDistance": 100
   }

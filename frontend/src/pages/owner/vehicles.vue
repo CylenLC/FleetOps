@@ -26,11 +26,11 @@ onReachBottom(() => load(false))
       </view>
       <EmptyState :busy="loading" :error="error" :empty="!items.length" message="暂无车辆，点击新增车辆开始建档" @retry="load(!items.length)" />
       <button role="button" v-for="row in items" :key="row.id" class="card vehicle-row" @click="openPage('common/detail', { kind: 'vehicles', id: row.id })">
-        <view class="icon-box"><uni-icons aria-hidden="true" type="flag" size="22" color="#28694f" /></view><view class="grow"><view class="title">{{ row.plate }}</view><text class="small subtle truncate">{{ [row.brand, row.model, row.driver_name || '未分配司机'].filter(Boolean).join(' · ') }}</text></view>
+        <view class="grow"><view class="plate">{{ row.plate }}</view><text class="small subtle truncate vehicle-meta">{{ [row.brand, row.model, row.driver_name || '未分配司机'].filter(Boolean).join(' · ') }}</text></view>
         <StatusPill :value="row.status" /><uni-icons aria-hidden="true" type="right" size="14" color="#6d8276" />
       </button>
       <button role="button" v-if="more && !loading" class="btn" @click="load(false)">加载更多</button>
     </view>
   </AppShell>
 </template>
-<style scoped>.vehicle-row { text-align: left; width: 100%; display: flex; align-items: center; gap: 10px; }</style>
+<style scoped>.vehicle-row { text-align: left; width: 100%; display: flex; align-items: center; gap: 10px; }.vehicle-meta { margin-top:6px; } .vehicle-row { padding:10px 0 0; } </style>

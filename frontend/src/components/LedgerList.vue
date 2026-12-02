@@ -24,6 +24,16 @@ const fields = computed<{ key: string; label: string; endpoint: string; labelKey
   return [...vehicle, { key: 'category_id', label: '费用分类', endpoint: '/categories' },
     ...(props.owner && !props.scope?.driver_id ? [{ key: 'driver_id', label: '司机', endpoint: '/drivers' }] : [])]
 })
+const days = computed(() => {
+  const key = props.kind === 'expenses' ? 'occurred_on' : props.kind === 'incomes' ? 'trip_date' : 'paid_on'
+  const groups = new Map<string, RecordData[]>()
+  for (const row of items.value) {
+    const day = row[key]
+    if (!groups.has(day)) groups.set(day, [])
+    groups.get(day)!.push(row)
+  }
+  return Array.from(groups, ([day, rows]) => ({ day, rows }))
+})
 const statusOptions = computed(() => props.kind === 'incomes' ? receiptStates : expenseStates)
 onMounted(() => { void load() })
 watch(() => [props.kind, props.scope] as const, ([kind], [previous]) => {
@@ -42,7 +52,7 @@ defineExpose({ refresh: () => load(), next: () => load(false) })
 </script>
 <template>
   <view class="stack">
-    <view v-if="!hideSearch" class="card stack">
+    <view v-if="!hideSearch" class="stack">
       <view class="between">
         <text class="small subtle">共 {{ count }} 条记录</text>
         <button role="button" class="btn compact" @click="expanded = !expanded"><uni-icons aria-hidden="true" type="tune" size="14" color="#28694f" />{{ expanded ? '收起筛选' : '筛选' }}</button>
@@ -64,19 +74,22 @@ defineExpose({ refresh: () => load(), next: () => load(false) })
         <view class="grid-two"><button role="button" class="btn outline" @click="reset">重置</button><button role="button" class="btn primary" @click="load()">应用筛选</button></view>
       </view>
     </view>
-    <view class="card">
-      <template v-for="row in items" :key="row.id">
+    <view class="journal">
+      <view v-for="group in days" :key="group.day" class="journal-day">
+        <view class="day-heading">{{ group.day }}</view>
+      <template v-for="row in group.rows" :key="row.id">
         <ExpenseRow v-if="kind === 'expenses'" :row="row" :owner="owner" />
         <IncomeRow v-else-if="kind === 'incomes'" :row="row" />
         <button role="button" v-else class="row payment-row" @click="openPage('common/detail', { kind: 'expenses', id: row.expense_id })">
-          <view class="icon-box"><uni-icons aria-hidden="true" type="wallet" size="19" color="#23674f" /></view>
-          <view class="row-main"><text class="strong truncate">{{ row.category_name }}<text v-if="owner && row.driver_name"> · {{ row.driver_name }}</text></text><text class="subtle small">{{ row.plate }} · {{ row.paid_on }} · {{ row.method }}</text><view v-if="row.reversed_on" class="small danger">已更正 · {{ row.reversal_note }}</view></view>
+
+          <view class="row-main"><text class="strong truncate">{{ row.category_name }}<text v-if="owner && row.driver_name"> · {{ row.driver_name }}</text></text><text class="subtle small">{{ row.plate }} · {{ row.method }}</text><view v-if="row.reversed_on" class="small danger">已更正 · {{ row.reversal_note }}</view></view>
           <text class="number" :class="row.reversed_on ? 'subtle' : 'accent'">¥{{ money(row.amount_fen) }}</text>
         </button>
       </template>
+      </view>
       <EmptyState :busy="loading" :error="error" :empty="!items.length" @retry="load(!items.length)" />
       <button role="button" v-if="more && !loading" class="btn compact more" @click="load(false)">加载更多</button>
     </view>
   </view>
 </template>
-<style scoped>.payment-row { width: 100%; } .more { margin: 10px auto 0; }</style>
+<style scoped>.day-heading { font:600 13px var(--digits); color:var(--muted); padding:10px 8px; border-top:1px solid var(--line); background:var(--wash); } .journal-day + .journal-day { margin-top:8px; } .payment-row { width: 100%; } .more { margin: 10px auto 0; }</style>

@@ -5,7 +5,8 @@ import AppShell from '../../components/AppShell.vue'
 import EmptyState from '../../components/EmptyState.vue'
 import { api } from '../../api/http'
 import { requireRole } from '../../stores/auth'
-import { errorMessage, money, openPage, type RecordData } from '../../utils/domain'
+import { businessToday, errorMessage, money, openPage, type RecordData } from '../../utils/domain'
+const today = businessToday()
 const data = ref<RecordData>()
 const busy = ref(false)
 const error = ref('')
@@ -25,14 +26,14 @@ onPullDownRefresh(load)
     <view class="page-content stack">
       <EmptyState :busy="busy && !data" :error="error" @retry="load" />
       <template v-if="data">
-        <view class="title">待处理</view>
-        <view class="card">
-          <button role="button" class="row between line" @click="openPage('owner/approvals')"><text>司机待报销</text><text class="number">¥{{ money(data.pending_reimbursement_fen) }} ›</text></button>
-          <button role="button" class="row between line" @click="openPage('owner/bills', { outstanding: '1' })"><text>运输待收款</text><text class="number">¥{{ money(data.outstanding_fen) }} ›</text></button>
+        <view class="between work-heading"><text class="folio-title">待处理</text><text class="small subtle">{{ today }}</text></view>
+        <view class="queue">
+          <button role="button" class="row queue-item" @click="openPage('owner/approvals')"><text class="grow">司机待报销</text><text class="number">¥{{ money(data.pending_reimbursement_fen) }}</text><text class="arrow">›</text></button>
+          <button role="button" class="row queue-item" @click="openPage('owner/bills', { outstanding: '1' })"><text class="grow">运输待收款</text><text class="number">¥{{ money(data.outstanding_fen) }}</text><text class="arrow">›</text></button>
         </view>
-        <view class="between"><text class="title">本月收支</text><button role="button" class="btn compact" @click="openPage('owner/analysis')">经营分析 ›</button></view>
-        <view class="card">
-          <view class="subtle">经营结余</view><view class="balance number">¥{{ money(data.month_balance_fen) }}</view>
+        <view class="statement">
+          <view class="between"><text class="title">本月收支</text><button role="button" class="report-link" @click="openPage('owner/analysis')">经营分析 ›</button></view>
+          <view class="statement-total"><text class="subtle">经营结余</text><view class="number balance" :class="{ danger:data.month_balance_fen < 0 }">¥{{ money(data.month_balance_fen) }}</view></view>
           <view class="between row"><text>运输收入</text><text class="number">¥{{ money(data.month_income_fen) }}</text></view>
           <view class="between row"><text>经营费用</text><text class="number">¥{{ money(data.month_expense_fen) }}</text></view>
         </view>
@@ -42,6 +43,13 @@ onPullDownRefresh(load)
   </AppShell>
 </template>
 <style scoped>
-.line { width:100%; min-height:52px; }
-.balance { font-size:32px; margin:4px 0 14px; }
+.work-heading { padding-top:8px; }
+.queue { border-top:2px solid var(--ink); border-bottom:1px solid var(--line); }
+.queue-item { width:100%; font-size:16px; min-height:62px; }
+.queue-item .number { font-size:19px; } .arrow,.report-link { color:var(--mark); }
+.statement { background:#f1efe7; padding:14px 18px 6px; margin-top:10px; border-top:3px double var(--ink); }
+.report-link { min-height:44px; font-size:13px; }
+.statement-total { padding:14px 0 20px; border-bottom:1px solid #c5c6bd; }
+.balance { font-size:clamp(26px,7.2vw,40px); overflow-wrap:anywhere; }
+.statement .row { min-height:43px; padding:8px 0; }
 </style>

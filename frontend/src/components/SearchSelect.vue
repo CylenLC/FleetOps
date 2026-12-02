@@ -12,7 +12,7 @@ const props = defineProps<{
   optional?: boolean
   disabled?: boolean
 }>()
-const emit = defineEmits<{ 'update:modelValue': [number | null]; selected: [string] }>()
+const emit = defineEmits<{ 'update:modelValue': [number | null]; selected: [string]; picked: [Record<string, any>] }>()
 const show = ref(false)
 const query = ref('')
 const label = computed(() => props.labelKey || 'name')
@@ -23,9 +23,10 @@ function toggle() {
   query.value = ''
   void load()
 }
-function select(id: number | null, name = '') {
+function select(id: number | null, name = '', item?: Record<string, any>) {
   emit('update:modelValue', id)
   emit('selected', name)
+  if (item) emit('picked', item)
   show.value = false
 }
 </script>
@@ -40,7 +41,7 @@ function select(id: number | null, name = '') {
       <view class="flex"><input v-model="query" :aria-label="'搜索' + title" class="field-input grow" :placeholder="'搜索' + title" confirm-type="search" @confirm="load()" /><button role="button" class="btn compact" @click="load()">搜索</button></view>
       <scroll-view scroll-y class="sheet-list" @scrolltolower="load(false)">
         <button role="button" v-if="optional" class="choice row" @click="select(null)">清除选择</button>
-        <button role="button" v-for="item in items" :key="item.id" class="choice row" @click="select(item.id, item[label])">
+        <button role="button" v-for="item in items" :key="item.id" class="choice row" @click="select(item.id, item[label], item)">
           <text class="grow">{{ item[label] }}</text><text v-if="item.driver_name" class="small subtle">{{ item.driver_name }}</text>
         </button>
         <view v-if="error" class="inline-error">{{ error }}</view>
@@ -53,8 +54,8 @@ function select(id: number | null, name = '') {
 </template>
 <style scoped>
 .choose { text-align: left; }
-.sheet-overlay { position: fixed; z-index: 30; inset: 0; background: rgba(16, 38, 29, .38); display: flex; align-items: flex-end; justify-content: center; }
-.sheet { border-radius: 18px 18px 0 0; width: 100%; max-width: 720px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+.sheet-overlay { position: fixed; z-index: 30; inset: 0; background: rgba(26, 30, 32, .4); display: flex; align-items: flex-end; justify-content: center; }
+.sheet { background:var(--paper); border-radius: 10px 10px 0 0; padding:16px var(--gutter); width: 100%; max-width: 720px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
 .sheet-list { height: 42vh; }
 .choice { width: 100%; min-height: 44px; }
 </style>

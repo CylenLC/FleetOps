@@ -110,8 +110,8 @@ test('真实页面：建档、司机加油上传、直接入账及报销、运�
   await page.getByRole('button', { name: new RegExp('加油费.*' + username) }).click()
   await expect(button(page, '预览凭证')).toBeVisible()
   expect((await proofDownload).headers()['content-type']).toMatch(/^image\//)
-  await expect(button(page, '确认报销')).toBeVisible()
-  await button(page, '确认报销').click()
+  await expect(button(page, '确认报销 ¥864.00')).toBeVisible()
+  await button(page, '确认报销 ¥864.00').click()
   await fill(page, '报销方式', '银行转账')
   await button(page, '确认保存').click()
   await expect(page.getByText('报销记录', { exact: true })).toBeVisible()
@@ -160,12 +160,24 @@ test('真实页面：建档、司机加油上传、直接入账及报销、运�
   await expect(page.getByText('银行转账', { exact: false })).toBeVisible()
 })
 
-test('停车费提交后直接进入待报销', async ({ page }) => {
+test('停车快捷入口的显示类别、提交类别和凭条一致', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
   await login(page, 'demo-driver1', driverPassword)
-  await button(page, '记一笔费用').click()
+  await button(page, '停车').click()
+  await expect(page.getByText('停车费', { exact: true })).toBeVisible()
   await fill(page, '实际金额（元）', '23.45')
-  await lookup(page, '费用类别', '停车费')
   await button(page, '提交 ¥23.45 停车费').click()
   const row = page.getByRole('button', { name: /停车费.*23.45/ }).first()
   await expect(row).toContainText('待报销')
+  await row.click()
+  await expect(page.locator('.big-title')).toHaveText('停车费')
+  await expect(page.locator('.amount')).toHaveText('¥23.45')
+  await expect(page.getByRole('button', { name: /处理历史/ })).toBeVisible()
+})
+
+test('司机首页请求失败后可原地重试', async ({ page }) => {
+  await page.route('**/api/v1/stats/driver', route => route.abort(), { times: 1 })
+  await login(page, 'demo-driver1', driverPassword)
+  await button(page, '重试').click()
+  await expect(button(page, '停车')).toBeEnabled()
 })

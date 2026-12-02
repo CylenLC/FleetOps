@@ -40,13 +40,12 @@ async function login(useWechat = false) {
   <view class="login-page">
     <view class="login-frame">
       <view class="login-hero">
-        <view class="login-mark"><uni-icons aria-hidden="true" type="flag-filled" size="28" color="#164e3a" /></view>
-        <text class="wordmark">FleetOps</text>
+        <view class="mast"><text class="binding" />FleetOps</view>
         <view class="login-heading">智慧车队</view>
         <view class="login-caption">车辆运营与收支管理</view>
       </view>
       <view class="card login-card stack">
-        <view class="title">登录工作台</view>
+        <view class="title">账号登录</view>
         <label class="field">
           <text class="field-label">账号</text>
           <input v-model="username" aria-label="账号" class="field-input" placeholder="请输入登录账号" maxlength="64" />
@@ -64,12 +63,10 @@ async function login(useWechat = false) {
 </template>
 
 <style scoped>
-.login-page { min-height: 100vh; background: #ebf1ec; display: flex; justify-content: center; align-items: center; padding: 28px 18px; }
-.login-frame { width: 100%; max-width: 420px; }
-.login-hero { background: #124936; color: #fff; min-height: 200px; border-radius: 23px 23px 0 0; padding: 24px 24px 39px; }
-.login-mark { background: #daeddf; width: 49px; height: 49px; border-radius: 14px; display: flex; align-items: center; justify-content: center; margin-bottom: 12px; }
-.wordmark { font-size: 12px; color: #b8d9c5; font-weight: 700; letter-spacing: 1.7px; }
-.login-heading { font-size: 35px; line-height: 1.14; font-weight: 850; margin-top: 4px; }
-.login-caption { font-size: 13px; margin-top: 7px; color: #c3dfce; }
-.login-card { border-radius: 19px; margin-top: -13px; padding: 23px; gap: 15px; }
+.login-page { min-height:100vh; display:flex; align-items:center; justify-content:center; padding:calc(54px + env(safe-area-inset-top)) 28px calc(48px + env(safe-area-inset-bottom)); }
+.login-frame { width:100%; max-width:384px; }
+.login-hero { padding-bottom:24px; border-bottom:3px double var(--ink); }
+.login-heading { font-size:40px; line-height:1.25; font-weight:750; margin-top:34px; }
+.login-caption { color:var(--muted); margin-top:4px; }
+.login-card { padding-top:22px; border:0; gap:18px; }
 </style>

@@ -15,7 +15,7 @@ onReachBottom(() => ledger.value?.next())
 <template>
   <AppShell title="记录" tab="records">
     <view class="page-content stack">
-      <view class="between"><view class="big-title">我的费用</view><button role="button" class="btn compact primary" @click="openPage('common/form', { kind: 'expenses' })">新增费用</button></view>
+      <view class="between"><view class="big-title">费用流水</view><button role="button" class="btn compact primary" @click="openPage('common/form', { kind: 'expenses' })">新增费用</button></view>
       <LedgerList ref="ledger" kind="expenses" />
     </view>
   </AppShell>

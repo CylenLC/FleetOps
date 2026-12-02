@@ -5,7 +5,7 @@ import type { Field } from '../utils/forms'
 import SearchSelect from './SearchSelect.vue'
 
 const props = defineProps<{ field: Field; modelValue?: any; selected?: string; disabled?: boolean }>()
-const emit = defineEmits<{ 'update:modelValue': [any]; selected: [string] }>()
+const emit = defineEmits<{ 'update:modelValue': [any]; selected: [string]; picked: [Record<string, any>] }>()
 const options = computed(() => props.field.options || [])
 const index = computed(() => options.value.findIndex(value => String(value.key) === String(props.modelValue)))
 function update(event: any) { emit('update:modelValue', event.detail?.value ?? event.target?.value) }
@@ -16,7 +16,7 @@ function change(event: any) { emit('update:modelValue', options.value[Number(eve
     <text class="field-label">{{ field.label }} <text v-if="field.required" class="danger">*</text></text>
     <SearchSelect v-if="field.type === 'lookup'" :model-value="modelValue" :selected="selected" :title="field.label"
       :endpoint="field.endpoint!" :label-key="field.labelKey" :filters="field.filters" :optional="!field.required" :disabled="disabled"
-      @update:model-value="emit('update:modelValue', $event)" @selected="emit('selected', $event)" />
+      @update:model-value="emit('update:modelValue', $event)" @selected="emit('selected', $event)" @picked="emit('picked', $event)" />
     <picker v-else-if="field.type === 'pick'" :range="options" range-key="name" :value="Math.max(index, 0)" :disabled="disabled || !options.length" @change="change">
       <view class="field-input between" :aria-label="field.label"><text :class="{ subtle: index < 0 }">{{ options[index]?.name || '请选择' + field.label }}</text><uni-icons aria-hidden="true" v-if="!disabled" type="bottom" size="15" color="#6a8174" /></view>
     </picker>
@@ -25,9 +25,10 @@ function change(event: any) { emit('update:modelValue', options.value[Number(eve
     </picker>
     <switch v-else-if="field.type === 'boolean'" :checked="!!modelValue" :disabled="disabled" color="#216b4e" @change="update" />
     <textarea v-else-if="field.type === 'note'" :value="modelValue || ''" :aria-label="field.label" class="field-input" maxlength="2000" :disabled="disabled" :placeholder="field.label" @input="update" />
-    <input v-else :class="{ 'expense-amount': field.key === 'amount_fen' }" :value="modelValue ?? ''" :aria-label="field.label" class="field-input" :type="field.type === 'integer' ? 'number' : field.type === 'decimal' ? 'digit' : 'text'"
+    <view v-else-if="field.key === 'amount_fen'" class="amount-entry"><text>¥</text><input :aria-label="field.label" :value="modelValue ?? ''" :disabled="disabled" type="digit" placeholder="0.00" confirm-type="done" :cursor-spacing="28" @input="update" /></view>
+    <input v-else :value="modelValue ?? ''" :aria-label="field.label" class="field-input" :type="field.type === 'integer' ? 'number' : field.type === 'decimal' ? 'digit' : 'text'"
       :password="field.type === 'password'" :placeholder="field.type === 'password' ? '请输入密码' : field.label" :maxlength="field.type === 'password' ? 128 : 200" :disabled="disabled" @input="update" />
   </view>
 </template>
 
-<style scoped>.expense-amount { font-size:24px; }</style>
+<style scoped>.amount-entry { display:flex; align-items:baseline; gap:7px; border-bottom:2px solid var(--ink); padding:0 0 8px; font:600 24px var(--digits); } .amount-entry input { flex:1; min-width:0; height:58px; font:600 36px var(--digits); color:var(--ink); }</style>
