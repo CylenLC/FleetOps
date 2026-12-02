@@ -17,13 +17,14 @@ const expanded = ref(false)
 const filters = ref<RecordData>({})
 const names = ref<Record<string, string>>({})
 const endpoint = computed(() => '/' + props.kind)
-const { items, loading, error, more, load, count } = usePaged(() => endpoint.value, () => ({ ...filters.value, ...props.scope }))
+const { items, loading, error, more, load, count } = usePaged(() => endpoint.value, () => ({ ...filters.value, ...Object.fromEntries(Object.entries(props.scope || {}).filter(([, value]) => value != null && value !== '')) }))
 const fields = computed<{ key: string; label: string; endpoint: string; labelKey?: string }[]>(() => {
   if (props.kind === 'reimbursements') return props.owner ? [{ key: 'driver_id', label: '司机', endpoint: '/drivers' }] : []
   const vehicle = props.owner && !props.scope?.vehicle_id ? [{ key: 'vehicle_id', label: '车辆', endpoint: '/vehicles', labelKey: 'plate' }] : []
+  const driver = props.owner && !props.scope?.driver_id ? [{ key: 'driver_id', label: '司机', endpoint: '/drivers' }] : []
   if (props.kind === 'incomes') return [...vehicle, { key: 'customer_id', label: '客户', endpoint: '/customers' }]
-  return [...vehicle, { key: 'category_id', label: '费用分类', endpoint: '/categories' },
-    ...(props.owner && !props.scope?.driver_id ? [{ key: 'driver_id', label: '司机', endpoint: '/drivers' }] : [])]
+  return [...vehicle, ...(!props.scope?.category_id ? [{ key: 'category_id', label: '费用分类', endpoint: '/categories' }] : []),
+    ...driver]
 })
 const days = computed(() => {
   const key = props.kind === 'expenses' ? 'occurred_on' : props.kind === 'incomes' ? 'trip_date' : 'paid_on'
@@ -54,7 +55,7 @@ defineExpose({ refresh: () => load(), next: () => load(false) })
       </view>
       <view v-if="expanded" class="stack">
         <label v-if="kind === 'incomes'" class="field"><text class="field-label">客户或业务编号</text><input v-model="filters.q" class="field-input" placeholder="输入关键字" @confirm="load()" /></label>
-        <DateFields v-model:start="filters.start" v-model:end="filters.end" />
+        <DateFields v-if="!scope?.start && !scope?.end" v-model:start="filters.start" v-model:end="filters.end" />
         <view v-if="kind !== 'reimbursements' && !scope?.status" class="field">
           <text class="field-label">{{ kind === 'incomes' ? '收款状态' : '费用状态' }}</text>
           <picker :range="['全部', ...statusOptions.map(i => labels[i])]" :value="statusOptions.indexOf(filters.status) + 1" @change="select('status', statusOptions, $event)"><view class="field-input">{{ labels[filters.status] || '全部' }}</view></picker>

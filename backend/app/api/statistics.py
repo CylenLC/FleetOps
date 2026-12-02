@@ -1,5 +1,5 @@
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter
@@ -7,8 +7,9 @@ from sqlalchemy import exists, func, select
 
 from ..config import today
 from ..models import Expense, Reimbursement, Vehicle
+from ..report_periods import report_dates
 from ..security import Current, Owner, driver_for
-from ..stats import Scope, dashboard, driver_totals, totals
+from ..stats import Scope, dashboard, driver_totals, operating_totals
 from .expenses import expense_view, visible_to_driver
 from .fleet import active_assignment
 from .shared import DB, dump, fail, lookup
@@ -17,25 +18,25 @@ router = APIRouter(tags=["经营统计"])
 
 
 @router.get("/stats/dashboard")
-def owner_dashboard(db: DB, _user: Owner, period: Literal["today", "week", "month", "year", "custom", "all"] = "month",
-                    start: date | None = None, end: date | None = None, vehicle_id: int | None = None,
-                    driver_id: int | None = None, category_id: int | None = None):
+def owner_dashboard(
+    db: DB, _user: Owner,
+    period: Literal["today", "week", "month", "last_month", "quarter", "year", "custom", "all"] = "month",
+    start: date | None = None, end: date | None = None, vehicle_id: int | None = None,
+    driver_id: int | None = None, category_id: int | None = None,
+    view: Literal["full", "overview"] = "full",
+):
     day = today()
-    periods = {"today": day, "week": day - timedelta(days=day.weekday()),
-               "month": day.replace(day=1), "year": day.replace(month=1, day=1)}
-    if period in periods:
-        start, end = periods[period], day
-    elif period == "custom":
-        if not start or not end or start > end or (end - start).days > 3660:
-            fail(422, "invalid_range", "请选择有效日期范围，最长十年")
-    else:
-        start = end = None
+    if period == "custom" and (not start or not end or start > end or end > day or (end - start).days > 3660):
+        fail(422, "invalid_range", "请选择截至今天的有效日期范围，最长十年")
+    start, end, previous = report_dates(period, day, start, end)
     if vehicle_id:
         lookup(db, Vehicle, vehicle_id)
     scope = Scope(start, end, vehicle_id, driver_id, category_id)
-    day_total = totals(db, replace(scope, start=day, end=day))
-    month_total = totals(db, replace(scope, start=day.replace(day=1), end=day))
-    return {**dashboard(db, scope), "today_income_fen": day_total["income_fen"],
+    if view == "overview":
+        return dashboard(db, scope, previous, overview=True)
+    day_total = operating_totals(db, replace(scope, start=day, end=day))
+    month_total = operating_totals(db, replace(scope, start=day.replace(day=1), end=day))
+    return {**dashboard(db, scope, previous), "today_income_fen": day_total["income_fen"],
             "month_income_fen": month_total["income_fen"], "month_expense_fen": month_total["expense_fen"],
             "month_balance_fen": month_total["balance_fen"]}
 

@@ -6,7 +6,10 @@ import { onLoad, onPullDownRefresh, onReachBottom, onShow } from '@dcloudio/uni-
 import { api } from '../../api/http'
 import AppShell from '../../components/AppShell.vue'
 import Attachments from '../../components/Attachments.vue'
-import DateFields from '../../components/DateFields.vue'
+import ExpenseComposition from '../../components/ExpenseComposition.vue'
+import OperatingSummary from '../../components/OperatingSummary.vue'
+import ReportPeriods from '../../components/ReportPeriods.vue'
+import ReportTrend from '../../components/ReportTrend.vue'
 import EmptyState from '../../components/EmptyState.vue'
 import FieldList from '../../components/FieldList.vue'
 import LedgerList from '../../components/LedgerList.vue'
@@ -15,6 +18,7 @@ import { requireRole, useAuth } from '../../stores/auth'
 import { errorMessage, expenseIcon, labels, localTime, money, openPage, reimburseLabel, type RecordData } from '../../utils/domain'
 import { detailFields } from '../../utils/forms'
 import { usePaged } from '../../utils/paging'
+import { openLedger, useReport } from '../../utils/report'
 
 const auth = useAuth()
 const kind = ref('')
@@ -23,20 +27,28 @@ const row = ref<RecordData>()
 const showHistory = ref(false)
 const showDetails = ref(false)
 const showCorrections = ref(false)
-const chooseDates = ref(false)
-const metrics = ref<RecordData>()
+const vehicleDimensions = ref<RecordData>({})
+const vehicleScopeNames = ref<RecordData>({})
+const vehicleScopeLabel = computed(() => Object.values(vehicleScopeNames.value).filter(Boolean).join(' · '))
+const { data: metrics, busy: metricsBusy, error: metricsError, period, range, init: initReport,
+  load: loadMetrics, choose, apply } = useReport(() => ({ vehicle_id: id.value, ...vehicleDimensions.value }))
 const busy = ref(false)
 const error = ref('')
-const vehicleRange = ref({ start: '', end: '' })
-const appliedRange = ref<RecordData>({})
 const vehicleTab = ref('all')
+const bookedOnly = ref(true)
 const ledger = ref<InstanceType<typeof LedgerList>>()
 const owner = computed(() => auth.user?.role === 'owner')
 const endpoint = computed(() => '/' + kind.value + '/' + id.value)
 const title = computed(() => ({ vehicles: '车辆详情', drivers: '司机档案', incomes: '运输收入详情', expenses: '费用详情' }[kind.value] || '详情'))
 const attachmentIds = computed(() => row.value?.attachments?.map((item: RecordData) => String(item.id)) || [])
 const ledgerKind = computed(() => vehicleTab.value === 'income' ? 'incomes' : 'expenses')
-const ledgerScope = computed(() => ({ vehicle_id: id.value, ...appliedRange.value }))
+const reportScope = computed(() => ({ ...vehicleDimensions.value, vehicle_id: id.value,
+  vehicleName: row.value?.plate, ...vehicleScopeNames.value }))
+const ledgerScope = computed(() => ({
+  vehicle_id: id.value, driver_id: vehicleDimensions.value.driver_id,
+  start: metrics.value?.start, end: metrics.value?.end,
+  ...(ledgerKind.value === 'expenses' ? { status:bookedOnly.value ? 'approved' : undefined, category_id:vehicleDimensions.value.category_id } : {}),
+}))
 const history = usePaged(() => endpoint.value + '/assignments', () => ({}))
 const { items: assignments, loading: historyLoading, error: historyError, more: historyMore } = history
 const vehicleSections = [{ id: 'all', name: '费用明细' }, { id: 'income', name: '收入明细' }, { id: 'assignments', name: '司机历史' }]
@@ -46,12 +58,17 @@ const typeScope = ref<RecordData>({})
 const combinedScope = computed(() => ({ ...ledgerScope.value, ...typeScope.value }))
 
 function form(action: string, target = id.value) { openPage('common/form', { kind: action, id: target }) }
-onLoad(options => { kind.value = options?.kind || ''; id.value = Number(options?.id) || 0 })
-async function loadMetrics() {
+onLoad(options => {
+  kind.value = options?.kind || ''
+  id.value = Number(options?.id) || 0
   if (kind.value !== 'vehicles') return
-  const filters = appliedRange.value
-  metrics.value = await api('/stats/dashboard', 'GET', { vehicle_id: id.value, period: filters.start ? 'custom' : 'all', ...filters })
-}
+  for (const key of ['driver_id', 'category_id']) {
+    const value = Number(options?.[key])
+    if (value > 0) vehicleDimensions.value[key] = value
+  }
+  vehicleScopeNames.value = { driverName: options?.driverName, categoryName: options?.categoryName }
+  initReport(options)
+})
 async function reload() {
   if (!id.value || !title.value || !requireRole(kind.value === 'expenses' ? undefined : 'owner')) return
   error.value = ''
@@ -59,21 +76,13 @@ async function reload() {
   try {
     row.value = await api(endpoint.value)
     await nextTick()
-    await Promise.all([loadMetrics(), kind.value === 'drivers' || vehicleTab.value === 'assignments' ? history.load() : ledger.value?.refresh()])
+    await Promise.all([kind.value === 'vehicles' ? loadMetrics() : undefined, kind.value === 'drivers' || vehicleTab.value === 'assignments' ? history.load() : ledger.value?.refresh()])
   } catch (e) { error.value = errorMessage(e) }
   finally { busy.value = false; uni.stopPullDownRefresh() }
 }
 onShow(reload)
 onPullDownRefresh(reload)
 onReachBottom(() => vehicleTab.value === 'assignments' || kind.value === 'drivers' ? history.load(false) : ledger.value?.next())
-async function scopeDates(reset = false) {
-  error.value = ''
-  if (reset) vehicleRange.value = { start: '', end: '' }
-  const { start, end } = vehicleRange.value
-  if (!reset && (!start || !end || start > end)) { error.value = '请选择有效的开始日期和结束日期'; return }
-  appliedRange.value = reset ? {} : { start, end }
-  try { await loadMetrics() } catch (e) { error.value = errorMessage(e) }
-}
 async function section(code: string) {
   error.value = ''
   try {
@@ -141,18 +150,31 @@ const detail = computed(() => {
         </view>
         <template v-if="kind === 'vehicles'">
           <view class="card stack">
-            <view class="between"><view class="title">车辆收支</view><button role="button" class="btn compact" @click="chooseDates = !chooseDates">{{ appliedRange.start ? appliedRange.start + ' 至 ' + appliedRange.end : '累计 · 选择期间' }}</button></view>
-            <DateFields v-if="chooseDates" v-model:start="vehicleRange.start" v-model:end="vehicleRange.end" />
-            <view v-if="chooseDates" class="grid-two"><button role="button" class="btn outline compact" @click="scopeDates(true)">全部日期</button><button role="button" class="btn compact" @click="scopeDates()">查看期间</button></view>
-            <view v-if="metrics" class="vehicle-figures">
-              <view v-for="item in [['运输收入', metrics.income_fen], ['经营费用', metrics.expense_fen], ['经营结余', metrics.balance_fen]]" :key="item[0]" class="between row"><text class="subtle small">{{ item[0] }}</text><view class="number">¥{{ money(item[1]) }}</view></view>
-            </view>
+            <view class="title">单车经营</view>
+            <ReportPeriods :period="period" v-model:range="range" :busy="metricsBusy" include-all @choose="choose" @apply="apply" />
+            <text v-if="vehicleScopeLabel" class="small subtle">筛选范围 · {{ vehicleScopeLabel }}<text v-if="vehicleDimensions.category_id"> · 分类仅筛选支出</text></text>
+            <EmptyState :busy="metricsBusy" :error="metricsError" @retry="apply" />
+            <template v-if="metrics && !metricsBusy">
+              <OperatingSummary :report="metrics" proportion />
+              <view class="receivables">
+                <button role="button" class="row between" @click="openLedger('incomes', metrics, reportScope, { outstanding:'1' })"><text>待收运费</text><text class="number">¥{{ money(metrics.outstanding_fen) }} ›</text></button>
+                <button role="button" class="row between" @click="openLedger('expenses', metrics, reportScope, { reimbursement:'pending' })"><text>待报销费用</text><text class="number">¥{{ money(metrics.pending_reimbursement_fen) }} ›</text></button>
+              </view>
+              <text class="small subtle">按所选业务日期计算的当前未结金额</text>
+            </template>
           </view>
+          <template v-if="metrics && !metricsBusy">
+            <ReportTrend class="card" id="vehicle-trend" :report="metrics" :scope="reportScope" />
+            <ExpenseComposition class="card" :report="metrics" :scope="reportScope" />
+          </template>
           <view class="filters"><button role="button" v-for="item in vehicleSections" :key="item.id" class="filter" :class="{ selected: vehicleSection === item.id }" @click="section(item.id)">{{ item.name }}</button></view>
-          <view v-if="vehicleSection === 'all'" class="filters vehicle-categories">
+          <view v-if="vehicleSection === 'all' && !vehicleDimensions.category_id" class="filters vehicle-categories">
             <button role="button" v-for="item in vehicleCategories" :key="item.id" class="filter" :class="{ selected: vehicleTab === item.id }" @click="section(item.id)">{{ item.name }}</button>
           </view>
-          <LedgerList v-if="vehicleTab !== 'assignments'" ref="ledger" :kind="ledgerKind" :scope="combinedScope" owner />
+          <button v-if="vehicleSection === 'all'" role="button" class="text-link" @click="bookedOnly = !bookedOnly">
+            {{ bookedOnly ? '仅已入账 · 查看全部状态' : '全部状态 · 仅看已入账' }}
+          </button>
+          <LedgerList v-if="metrics && !metricsBusy && vehicleTab !== 'assignments'" ref="ledger" :kind="ledgerKind" :scope="combinedScope" owner />
         </template>
         <view v-if="kind === 'drivers' || (kind === 'vehicles' && vehicleTab === 'assignments')" class="card">
           <view class="title">{{ kind === 'drivers' ? '历史车辆' : '历史司机' }}</view>
@@ -211,5 +233,5 @@ const detail = computed(() => {
 .amount { font-size:clamp(26px,8vw,38px); overflow-wrap:anywhere; }
 .receipt-context { display:flex; flex-direction:column; gap:4px; color:var(--muted); font-size:14px; }
 .disclosure { min-height:42px; text-align:left; color:var(--muted); font-size:14px; width:100%; }
-.vehicle-figures .row { min-height:38px; padding:6px 0; }
+.receivables button { width:100%; min-height:46px; }
 </style>

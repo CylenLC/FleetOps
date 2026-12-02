@@ -1,20 +1,18 @@
 <script setup lang="ts">
-import FleetIcon from '../../components/FleetIcon.vue'
-import { ref } from 'vue'
-import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
-import { api } from '../../api/http'
+import { computed, ref } from 'vue'
+import { onLoad, onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import AppShell from '../../components/AppShell.vue'
-import BusinessChart from '../../components/BusinessChart.vue'
-import DateFields from '../../components/DateFields.vue'
 import EmptyState from '../../components/EmptyState.vue'
+import ExpenseComposition from '../../components/ExpenseComposition.vue'
+import OperatingSummary from '../../components/OperatingSummary.vue'
+import ReportPeriods from '../../components/ReportPeriods.vue'
+import ReportTrend from '../../components/ReportTrend.vue'
 import SearchSelect from '../../components/SearchSelect.vue'
+import VehiclePerformance from '../../components/VehiclePerformance.vue'
 import { requireRole } from '../../stores/auth'
-import { businessToday, errorMessage, money, openPage, type RecordData } from '../../utils/domain'
+import { type RecordData } from '../../utils/domain'
+import { useReport } from '../../utils/report'
 
-const periods = [{ key: 'today', name: '今日' }, { key: 'week', name: '本周' }, { key: 'month', name: '本月' },
-  { key: 'year', name: '本年' }, { key: 'custom', name: '自定义' }]
-const colors = ['#237455', '#d28d42', '#67a783', '#657c99', '#b9c572', '#996d83', '#89a5a1', '#675a7a']
-const period = ref('month')
 const showDimensions = ref(false)
 const dimensions = ref<RecordData>({})
 const names = ref<Record<string, string>>({})
@@ -23,99 +21,51 @@ const dimensionOptions = [
   { id: 'driver_id', label: '司机', endpoint: '/drivers', labelKey: 'name' },
   { id: 'category_id', label: '费用分类', endpoint: '/categories', labelKey: 'name' },
 ]
-const start = ref(businessToday().slice(0, 8) + '01')
-const end = ref(businessToday())
-const data = ref<RecordData>()
-const busy = ref(false)
-const error = ref('')
-let sequence = 0
-async function load() {
-  if (!requireRole('owner')) return
-  const current = ++sequence
-  busy.value = true
-  error.value = ''
-  try {
-    const query = period.value === 'custom' ? { period: period.value, start: start.value, end: end.value } : { period: period.value }
-    const scope = Object.fromEntries(Object.entries(dimensions.value).filter(([, value]) => value != null))
-    const result = await api('/stats/dashboard', 'GET', { ...query, ...scope })
-    if (current === sequence) data.value = result
-  } catch (e) {
-    if (current === sequence) error.value = errorMessage(e)
-  } finally {
-    if (current === sequence) busy.value = false
-    uni.stopPullDownRefresh()
+const requestedScope = ref<RecordData>({})
+const { data, busy, error, period, range, context, appliedScope, init, load, choose, apply } = useReport(() => requestedScope.value)
+const appliedObject = computed(() => [appliedScope.value.vehicleName, appliedScope.value.driverName, appliedScope.value.categoryName].filter(Boolean).join(' · '))
+const vehicleContext = computed(() => ({ ...context.value, driver_id: appliedScope.value.driver_id,
+  category_id: appliedScope.value.category_id, driverName: appliedScope.value.driverName, categoryName: appliedScope.value.categoryName }))
+function applyFilters(reset = false) {
+  if (reset) { dimensions.value = {}; names.value = {} }
+  requestedScope.value = Object.fromEntries(Object.entries(dimensions.value).filter(([, value]) => value != null))
+  for (const [key, label] of [['vehicle_id', 'vehicleName'], ['driver_id', 'driverName'], ['category_id', 'categoryName']]) {
+    if (names.value[key]) requestedScope.value[label] = names.value[key]
   }
+  apply()
 }
-function choose(key: string) {
-  period.value = key
-  if (key !== 'custom') void load()
+async function refresh() {
+  if (requireRole('owner')) await load()
+  uni.stopPullDownRefresh()
 }
-onShow(load)
-onPullDownRefresh(load)
+onLoad(init)
+onShow(refresh)
+onPullDownRefresh(refresh)
 </script>
+
 <template>
   <AppShell title="经营分析" back>
     <view class="page-content stack">
-      <view class="between intro">
-        <view><view class="big-title">经营报表</view><text class="subtle small">{{ data?.start || start }} 至 {{ data?.end || end }}</text></view>
-        <view v-if="data" class="fleet-count"><text>{{ data.running_vehicle_count }} / {{ data.vehicle_count }} 辆运营</text></view>
+      <view class="between"><text class="folio-title">经营报表</text><text v-if="data" class="small subtle">{{ data.running_vehicle_count }} / {{ data.vehicle_count }} 辆运营</text></view>
+      <ReportPeriods :period="period" v-model:range="range" :busy="busy" @choose="choose" @apply="apply" />
+      <view class="between">
+        <text class="small subtle">{{ appliedObject }}</text>
+        <button role="button" class="text-link" @click="showDimensions = !showDimensions">{{ showDimensions ? '收起筛选' : '筛选车辆、司机和费用' }}</button>
       </view>
-      <view class="card range">
-        <view class="filters"><button role="button" v-for="item in periods" :key="item.key" class="filter" :class="{ selected: period === item.key }" @click="choose(item.key)">{{ item.name }}</button></view>
-        <view v-if="period === 'custom'" class="stack custom-range"><DateFields v-model:start="start" v-model:end="end" /><button role="button" class="btn compact primary" :disabled="busy" @click="load">应用日期</button></view>
-        <view class="dimension-row between"><text v-if="Object.values(names).some(Boolean)" class="small subtle">{{ Object.values(names).filter(Boolean).join(' · ') }}</text><button role="button" class="btn compact outline" @click="showDimensions = !showDimensions">{{ showDimensions ? '收起筛选' : '筛选车辆、司机和费用' }}</button></view>
-        <view v-if="showDimensions" class="stack custom-range">
-          <view v-for="item in dimensionOptions" :key="item.id" class="field"><text class="field-label">{{ item.label }}</text>
-            <SearchSelect v-model="dimensions[item.id]" :selected="names[item.id]" :endpoint="item.endpoint" :title="item.label" :label-key="item.labelKey" optional @selected="names[item.id] = $event" />
-          </view>
-          <view class="grid-two"><button role="button" class="btn outline compact" @click="dimensions = {}; names = {}; load()">清除筛选</button><button role="button" class="btn primary compact" @click="load()">应用筛选</button></view>
+      <view v-if="showDimensions" class="stack">
+        <view v-for="item in dimensionOptions" :key="item.id" class="field"><text class="field-label">{{ item.label }}</text>
+          <SearchSelect v-model="dimensions[item.id]" :selected="names[item.id]" :endpoint="item.endpoint" :title="item.label" :label-key="item.labelKey" optional @selected="names[item.id] = $event" />
         </view>
+        <view class="grid-two"><button role="button" class="btn outline compact" @click="applyFilters(true)">清除筛选</button><button role="button" class="btn primary compact" @click="applyFilters()">应用筛选</button></view>
       </view>
-      <EmptyState :busy="busy && !data" :error="error" @retry="load" />
-      <template v-if="data">
-        <view class="hero">
-          <view class="between hero-caption"><text>期间经营结余</text></view>
-          <view class="hero-money number money-total" :class="{ danger:data.balance_fen < 0 }">¥{{ money(data.balance_fen) }}</view>
-          <view class="hero-breakdown">
-            <view><view>运输收入</view><text class="number">¥{{ money(data.income_fen) }}</text></view>
-            <view><view>经营费用</view><text class="number">¥{{ money(data.expense_fen) }}</text></view>
-          </view>
-        </view>
-      </template>
-      <template v-if="data">
-        <view class="card stack">
-          <view class="between"><view class="title">收支趋势</view><text class="subtle tiny">单位 元</text></view>
-          <BusinessChart v-if="data.trend.length" id="owner-trend" type="line" :points="data.trend" />
-          <view v-else class="empty">暂无趋势数据</view>
-          <view class="legend small subtle"><text><text class="dot" :style="{ background: colors[0] }" /> 运输收入</text><text><text class="dot" :style="{ background: colors[1] }" /> 经营费用</text></view>
-        </view>
-        <view class="card">
-          <view class="title">费用构成</view>
-          <view v-if="data.categories.length" class="category-layout">
-            <view class="chart-panel"><BusinessChart id="owner-categories" type="ring" :points="data.categories" /></view>
-            <view class="grow stack category-legend"><view v-for="(item, i) in data.categories" :key="item.id" class="between small"><text class="truncate"><text class="dot" :style="{ background: colors[Number(i) % colors.length] }" /> {{ item.name }}</text><text class="number">{{ (100 * item.amount_fen / data.expense_fen).toFixed(1) }}%</text></view></view>
-          </view><view v-else class="empty">暂无已确认费用</view>
-        </view>
-        <view class="card">
-          <view class="title">单车经营结余</view>
-          <button role="button" v-for="(item, i) in data.rankings" :key="item.vehicle_id" class="row rank" @click="openPage('common/detail', { kind: 'vehicles', id: item.vehicle_id })">
-            <view class="rank-index">{{ Number(i) + 1 }}</view><text class="strong grow">{{ item.plate }}</text><text class="number" :class="item.balance_fen < 0 ? 'danger' : 'accent'">¥{{ money(item.balance_fen) }}</text><FleetIcon name="chevron-right" :size="14" />
-          </button><view v-if="!data.rankings.length" class="empty">暂无车辆</view>
-        </view>
+      <text v-if="appliedScope.category_id" class="small subtle">费用分类仅筛选支出</text>
+      <EmptyState :busy="busy" :error="error" @retry="apply" />
+      <template v-if="data && !busy">
+        <OperatingSummary :report="data" />
+        <ReportTrend class="card" id="fleet-trend" :report="data" :scope="appliedScope" />
+        <ExpenseComposition class="card" :report="data" :scope="appliedScope" />
+        <VehiclePerformance class="card" :report="data" :context="vehicleContext" :limited="Boolean(Object.keys(appliedScope).length)" />
       </template>
     </view>
   </AppShell>
 </template>
-<style scoped>
-.fleet-count { font-size:12px; color:var(--muted); }
-.range { padding:0 0 8px; border-top:0; } .range .filter { flex:1; white-space:nowrap; }
-.custom-range { margin-top:12px; } .dimension-row { margin-top:8px; justify-content:flex-end; }
-.hero { padding:16px 0 12px; border-top:3px double var(--ink); border-bottom:1px solid var(--line); }
-.hero-caption { font-size:14px; color:var(--muted); }
-.hero-money { font-size:clamp(26px,8vw,38px); margin:4px 0 14px; overflow-wrap:anywhere; }
-.hero-breakdown { display:flex; justify-content:space-between; gap:10px; font-size:13px; }
-.hero-breakdown .number { font-size:16px; }
-.category-layout { display:flex; align-items:center; gap:16px; margin-top:12px; }
-.chart-panel { width:40%; } .category-legend { gap:8px; } .rank { width:100%; }
-.rank-index { font-variant-numeric:tabular-nums; color:var(--muted); min-width:24px; }
-</style>
