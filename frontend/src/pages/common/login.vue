@@ -65,8 +65,8 @@ async function login(useWechat = false) {
 <style scoped>
 .login-page { min-height:100vh; display:flex; align-items:center; justify-content:center; padding:calc(54px + env(safe-area-inset-top)) 28px calc(48px + env(safe-area-inset-bottom)); }
 .login-frame { width:100%; max-width:384px; }
-.login-hero { padding-bottom:24px; border-bottom:3px double var(--ink); }
-.login-heading { font-size:40px; line-height:1.25; font-weight:750; margin-top:34px; }
+.login-hero { padding-bottom:24px; border-bottom:1px solid var(--line); }
+.login-heading { font-size:40px; line-height:1.25; font-weight:600; margin-top:34px; }
 .login-caption { color:var(--muted); margin-top:4px; }
 .login-card { padding-top:22px; border:0; gap:18px; }
 </style>

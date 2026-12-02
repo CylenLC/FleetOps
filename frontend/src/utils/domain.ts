@@ -30,10 +30,22 @@ export const tones: Record<string, string> = {
   repair: 'wait', pending: 'wait', reimb_pending: 'wait', partial: 'wait', unpaid: 'wait',
   rejected: 'bad', revoked: 'bad', reject: 'bad', revoke: 'bad',
 }
-export const categoryIcon: Record<string, string> = {
-  fuel: 'fire', repair: 'gear', toll: 'paperplane', maintenance: 'settings',
-  parking: 'location', tires: 'circle', other: 'more', insurance: 'locked',
+export function expenseIcon(code?: string) {
+  if (code && ['fuel', 'repair', 'parking', 'toll', 'maintenance', 'tires'].includes(code)) return code
+  return 'records'
 }
+
+export function groupByDay(rows: RecordData[], dateKey: 'occurred_on' | 'trip_date' | 'paid_on') {
+  const groups = new Map<string, RecordData[]>()
+  for (const row of rows) {
+    const day = row[dateKey]
+    const group = groups.get(day)
+    if (group) group.push(row)
+    else groups.set(day, [row])
+  }
+  return Array.from(groups, ([day, rows]) => ({ day, rows }))
+}
+
 export const paymentOptions = ['driver', 'company', 'fuel_card', 'etc']
 export const expenseStates = ['draft', 'approved', 'rejected', 'revoked']
 export const receiptStates = ['unpaid', 'partial', 'paid']

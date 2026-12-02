@@ -35,7 +35,7 @@ onReachBottom(() => ledger.value?.next())
       <view class="big-title">我的报销</view>
       <EmptyState :busy="busy" :error="error" @retry="refresh" />
       <view v-if="data" class="ledger-head">
-        <view class="field-label">待报销</view><view class="number pending-sum">¥{{ money(data.pending_reimbursement_fen) }}</view>
+        <view class="field-label">待报销</view><view class="number money-total pending-sum">¥{{ money(data.pending_reimbursement_fen) }}</view>
         <view class="between row"><text>累计个人垫付</text><text class="number">¥{{ money(data.advance_fen) }}</text></view>
         <view class="between row"><text>已报销</text><text class="number">¥{{ money(data.reimbursed_fen) }}</text></view>
       </view>

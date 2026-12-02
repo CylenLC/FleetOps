@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import FleetIcon from './FleetIcon.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import DateFields from './DateFields.vue'
 import EmptyState from './EmptyState.vue'
 import ExpenseRow from './ExpenseRow.vue'
 import IncomeRow from './IncomeRow.vue'
 import SearchSelect from './SearchSelect.vue'
-import { expenseStates, labels, money, openPage, receiptStates, reimburseLabel, reimburseStates, type RecordData } from '../utils/domain'
+import { expenseStates, groupByDay, labels, money, openPage, receiptStates, reimburseLabel, reimburseStates, type RecordData } from '../utils/domain'
 import { usePaged } from '../utils/paging'
 
 const props = defineProps<{
@@ -26,13 +27,7 @@ const fields = computed<{ key: string; label: string; endpoint: string; labelKey
 })
 const days = computed(() => {
   const key = props.kind === 'expenses' ? 'occurred_on' : props.kind === 'incomes' ? 'trip_date' : 'paid_on'
-  const groups = new Map<string, RecordData[]>()
-  for (const row of items.value) {
-    const day = row[key]
-    if (!groups.has(day)) groups.set(day, [])
-    groups.get(day)!.push(row)
-  }
-  return Array.from(groups, ([day, rows]) => ({ day, rows }))
+  return groupByDay(items.value, key)
 })
 const statusOptions = computed(() => props.kind === 'incomes' ? receiptStates : expenseStates)
 onMounted(() => { void load() })
@@ -51,11 +46,11 @@ function select(key: string, options: string[], event: any) {
 defineExpose({ refresh: () => load(), next: () => load(false) })
 </script>
 <template>
-  <view class="stack">
+  <view class="stack ledger-list">
     <view v-if="!hideSearch" class="stack">
       <view class="between">
         <text class="small subtle">共 {{ count }} 条记录</text>
-        <button role="button" class="btn compact" @click="expanded = !expanded"><uni-icons aria-hidden="true" type="tune" size="14" color="#28694f" />{{ expanded ? '收起筛选' : '筛选' }}</button>
+        <button role="button" class="text-link" @click="expanded = !expanded"><FleetIcon name="filter" :size="16" />{{ expanded ? '收起筛选' : '筛选' }}</button>
       </view>
       <view v-if="expanded" class="stack">
         <label v-if="kind === 'incomes'" class="field"><text class="field-label">客户或业务编号</text><input v-model="filters.q" class="field-input" placeholder="输入关键字" @confirm="load()" /></label>
@@ -77,19 +72,23 @@ defineExpose({ refresh: () => load(), next: () => load(false) })
     <view class="journal">
       <view v-for="group in days" :key="group.day" class="journal-day">
         <view class="day-heading">{{ group.day }}</view>
-      <template v-for="row in group.rows" :key="row.id">
-        <ExpenseRow v-if="kind === 'expenses'" :row="row" :owner="owner" />
-        <IncomeRow v-else-if="kind === 'incomes'" :row="row" />
-        <button role="button" v-else class="row payment-row" @click="openPage('common/detail', { kind: 'expenses', id: row.expense_id })">
-
-          <view class="row-main"><text class="strong truncate">{{ row.category_name }}<text v-if="owner && row.driver_name"> · {{ row.driver_name }}</text></text><text class="subtle small">{{ row.plate }} · {{ row.method }}</text><view v-if="row.reversed_on" class="small danger">已更正 · {{ row.reversal_note }}</view></view>
-          <text class="number" :class="row.reversed_on ? 'subtle' : 'accent'">¥{{ money(row.amount_fen) }}</text>
-        </button>
-      </template>
+        <template v-for="row in group.rows" :key="row.id">
+          <ExpenseRow v-if="kind === 'expenses'" :row="row" :owner="owner" :hide-plate="Boolean(scope?.vehicle_id)" />
+          <IncomeRow v-else-if="kind === 'incomes'" :row="row" :hide-plate="Boolean(scope?.vehicle_id)" />
+          <button role="button" v-else class="row ledger-row" @click="openPage('common/detail', { kind: 'expenses', id: row.expense_id })">
+            <FleetIcon name="reimbursement" :size="18" />
+            <view class="row-main">
+              <text class="strong truncate">{{ row.category_name }}<text v-if="owner && row.driver_name"> · {{ row.driver_name }}</text></text>
+              <text class="subtle small">{{ row.plate }} · {{ row.method }}</text>
+              <view v-if="row.reversed_on" class="small danger">已更正 · {{ row.reversal_note }}</view>
+            </view>
+            <text class="number ledger-amount" :class="{ subtle: row.reversed_on }">¥{{ money(row.amount_fen) }}</text>
+          </button>
+        </template>
       </view>
       <EmptyState :busy="loading" :error="error" :empty="!items.length" @retry="load(!items.length)" />
       <button role="button" v-if="more && !loading" class="btn compact more" @click="load(false)">加载更多</button>
     </view>
   </view>
 </template>
-<style scoped>.day-heading { font:600 13px var(--digits); color:var(--muted); padding:10px 8px; border-top:1px solid var(--line); background:var(--wash); } .journal-day + .journal-day { margin-top:8px; } .payment-row { width: 100%; } .more { margin: 10px auto 0; }</style>
+<style scoped>.ledger-list { gap:4px; } .more { margin: 10px auto 0; }</style>

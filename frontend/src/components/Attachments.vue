@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import FleetIcon from './FleetIcon.vue'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { api, download, upload } from '../api/http'
 import { errorMessage, opKey } from '../utils/domain'
@@ -81,14 +82,14 @@ async function preview(item: FileEntry) {
 <template>
   <view class="stack">
     <view v-if="editable" class="grid-two">
-      <button role="button" class="btn" :class="{ primary: cameraFirst }" :disabled="files.length >= 9" @click="choose('camera')"><uni-icons aria-hidden="true" type="camera" size="20" :color="cameraFirst ? '#fff' : '#22694f'" />拍照</button>
-      <button role="button" class="btn outline" :disabled="files.length >= 9" @click="choose('album')"><uni-icons aria-hidden="true" type="image" size="20" color="#22694f" />从相册选取</button>
+      <button role="button" class="btn" :class="{ primary: cameraFirst }" :disabled="files.length >= 9" @click="choose('camera')"><FleetIcon name="camera" :size="19" :inverse="cameraFirst" />拍照</button>
+      <button role="button" class="btn outline" :disabled="files.length >= 9" @click="choose('album')"><FleetIcon name="image" :size="19" />从相册选取</button>
     </view>
     <view v-if="editable" class="small subtle">每张最多 8 MB · {{ files.length }} / 9 张</view>
     <view v-if="files.length" :class="['images', { evidence: !editable }]">
       <view v-for="item in files" :key="item.key" class="file-item">
-        <button role="button" class="thumbnail" aria-label="预览凭证" @click="preview(item)"><image v-if="item.path" :src="item.path" :mode="editable ? 'aspectFill' : 'aspectFit'" /><uni-icons aria-hidden="true" v-else type="image" size="27" color="#619077" /></button>
-        <progress v-if="item.progress !== undefined" :percent="item.progress" activeColor="#287657" stroke-width="4" />
+        <button role="button" class="thumbnail" aria-label="预览凭证" @click="preview(item)"><image v-if="item.path" :src="item.path" :mode="editable ? 'aspectFill' : 'aspectFit'" /><FleetIcon v-else name="image" :size="23" /></button>
+        <progress v-if="item.progress !== undefined" :percent="item.progress" activeColor="#a64a29" stroke-width="4" />
         <view v-if="item.error" class="small danger">{{ item.error }}</view>
         <view v-if="editable" class="flex wrap">
           <button role="button" v-if="item.error && !item.id" class="btn compact" @click="send(item)">重试</button>
@@ -103,7 +104,7 @@ async function preview(item: FileEntry) {
 <style scoped>
 .images { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
 .file-item { display: flex; flex-direction: column; gap: 4px; }
-.thumbnail { width: 100%; height: 75px; background: #edf4ef; border-radius: 3px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.thumbnail { width: 100%; height: 75px; background: var(--wash); border-radius: 3px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
 .thumbnail image { width: 100%; height: 100%; }
 .evidence { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .evidence .thumbnail { height:120px; border:1px solid var(--line); background:#eeece5; }

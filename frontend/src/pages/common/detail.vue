@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import VehicleIdentity from '../../components/VehicleIdentity.vue'
+import FleetIcon from '../../components/FleetIcon.vue'
 import { computed, nextTick, ref } from 'vue'
 import { onLoad, onPullDownRefresh, onReachBottom, onShow } from '@dcloudio/uni-app'
 import { api } from '../../api/http'
@@ -10,7 +12,7 @@ import FieldList from '../../components/FieldList.vue'
 import LedgerList from '../../components/LedgerList.vue'
 import StatusPill from '../../components/StatusPill.vue'
 import { requireRole, useAuth } from '../../stores/auth'
-import { errorMessage, labels, localTime, money, openPage, reimburseLabel, type RecordData } from '../../utils/domain'
+import { errorMessage, expenseIcon, labels, localTime, money, openPage, reimburseLabel, type RecordData } from '../../utils/domain'
 import { detailFields } from '../../utils/forms'
 import { usePaged } from '../../utils/paging'
 
@@ -37,8 +39,9 @@ const ledgerKind = computed(() => vehicleTab.value === 'income' ? 'incomes' : 'e
 const ledgerScope = computed(() => ({ vehicle_id: id.value, ...appliedRange.value }))
 const history = usePaged(() => endpoint.value + '/assignments', () => ({}))
 const { items: assignments, loading: historyLoading, error: historyError, more: historyMore } = history
-const vehicleSections = [{ id: 'all', name: '全部费用' }, { id: 'income', name: '收入明细' },
-  { id: 'fuel', name: '加油' }, { id: 'repair', name: '维修' }, { id: 'maintenance', name: '保养' }, { id: 'other', name: '其他' }, { id: 'assignments', name: '司机历史' }]
+const vehicleSections = [{ id: 'all', name: '费用明细' }, { id: 'income', name: '收入明细' }, { id: 'assignments', name: '司机历史' }]
+const vehicleCategories = [{ id: 'all', name: '全部' }, { id: 'fuel', name: '加油' }, { id: 'repair', name: '维修' }, { id: 'maintenance', name: '保养' }, { id: 'other', name: '其他' }]
+const vehicleSection = computed(() => ['income', 'assignments'].includes(vehicleTab.value) ? vehicleTab.value : 'all')
 const typeScope = ref<RecordData>({})
 const combinedScope = computed(() => ({ ...ledgerScope.value, ...typeScope.value }))
 
@@ -113,18 +116,18 @@ const detail = computed(() => {
       <EmptyState :busy="busy && !row" :error="error" @retry="reload" />
       <template v-if="row">
         <view class="document-head stack">
-          <view class="between">
-            <view :class="kind === 'vehicles' ? 'plate big-title' : 'big-title'">{{ row.plate && kind === 'vehicles' ? row.plate : row.name || row.category_name || row.customer_name }}</view>
+          <VehicleIdentity v-if="kind === 'vehicles'" :plate="row.plate" :brand="row.brand" :model="row.model" :status="row.status" :driver="'当前司机 · ' + (row.driver_name || '未分配')" />
+          <view v-else class="between">
+            <view class="flex grow"><FleetIcon v-if="kind === 'expenses'" :name="expenseIcon(row.category_code)" :size="23" /><view class="big-title">{{ row.name || row.category_name || row.customer_name }}</view></view>
             <StatusPill v-if="row.status" :value="row.status" /><StatusPill v-if="row.receipt_status" :value="row.receipt_status" />
             <text v-if="kind === 'drivers'" class="pill" :class="row.active ? 'good' : 'wait'">{{ row.active ? '已启用' : '已停用' }}</text>
           </view>
-          <view v-if="kind === 'expenses'" class="between"><view class="number amount">¥{{ money(row.amount_fen) }}</view><StatusPill :value="reimburseLabel(row.reimbursement_status)" /></view>
-          <view v-if="kind === 'incomes'" class="number amount">¥{{ money(row.total_fen) }}</view>
+          <view v-if="kind === 'expenses'" class="between"><view class="number money-total amount">¥{{ money(row.amount_fen) }}</view><StatusPill :value="reimburseLabel(row.reimbursement_status)" /></view>
+          <view v-if="kind === 'incomes'" class="number money-total amount">¥{{ money(row.total_fen) }}</view>
           <template v-if="kind === 'expenses'">
             <view class="receipt-context"><text>{{ row.plate }} · {{ row.driver_name || '公司' }}</text><text>{{ row.occurred_on }} · {{ labels[row.payment] }}</text><text v-if="row.note">{{ row.note }}</text></view>
             <text v-if="row.status === 'rejected'" class="danger">{{ [...row.approvals].reverse().find(item => item.action === 'reject')?.note }}</text>
           </template>
-          <view v-if="kind === 'vehicles'" class="receipt-context"><text>{{ [row.brand, row.model].filter(Boolean).join(' · ') }}</text><text>当前司机 · {{ row.driver_name || '未分配' }}</text></view>
           <template v-if="kind === 'vehicles' || kind === 'expenses'">
             <button role="button" class="disclosure" @click="showDetails = !showDetails">{{ kind === 'vehicles' ? '车辆档案' : '单据明细' }} {{ showDetails ? '−' : '＋' }}</button>
             <FieldList v-if="showDetails" :entries="detail" />
@@ -145,7 +148,10 @@ const detail = computed(() => {
               <view v-for="item in [['运输收入', metrics.income_fen], ['经营费用', metrics.expense_fen], ['经营结余', metrics.balance_fen]]" :key="item[0]" class="between row"><text class="subtle small">{{ item[0] }}</text><view class="number">¥{{ money(item[1]) }}</view></view>
             </view>
           </view>
-          <view class="filters"><button role="button" v-for="item in vehicleSections" :key="item.id" class="filter" :class="{ selected: vehicleTab === item.id }" @click="section(item.id)">{{ item.name }}</button></view>
+          <view class="filters"><button role="button" v-for="item in vehicleSections" :key="item.id" class="filter" :class="{ selected: vehicleSection === item.id }" @click="section(item.id)">{{ item.name }}</button></view>
+          <view v-if="vehicleSection === 'all'" class="filters vehicle-categories">
+            <button role="button" v-for="item in vehicleCategories" :key="item.id" class="filter" :class="{ selected: vehicleTab === item.id }" @click="section(item.id)">{{ item.name }}</button>
+          </view>
           <LedgerList v-if="vehicleTab !== 'assignments'" ref="ledger" :kind="ledgerKind" :scope="combinedScope" owner />
         </template>
         <view v-if="kind === 'drivers' || (kind === 'vehicles' && vehicleTab === 'assignments')" class="card">
@@ -199,7 +205,9 @@ const detail = computed(() => {
   </AppShell>
 </template>
 <style scoped>
-.document-head { border-top:3px double var(--ink); padding:18px 0 0; gap:10px; }
+.document-head { padding:3px 0 0; gap:10px; }
+.vehicle-categories { margin-top:-12px; border-bottom:1px solid var(--line); }
+.vehicle-categories .filter { min-height:44px; padding-inline:5px; font-size:13px; }
 .amount { font-size:clamp(26px,8vw,38px); overflow-wrap:anywhere; }
 .receipt-context { display:flex; flex-direction:column; gap:4px; color:var(--muted); font-size:14px; }
 .disclosure { min-height:42px; text-align:left; color:var(--muted); font-size:14px; width:100%; }

@@ -44,9 +44,8 @@ onReachBottom(() => ledger.value?.next())
 <template>
   <AppShell title="司机报销" tab="approvals">
     <view class="page-content stack">
-      <view class="folio-title">报销登记</view>
       <view class="filters"><button role="button" v-for="item in tabs" :key="item.key" class="filter" :class="{ selected: tab === item.key }" @click="tab = item.key">{{ item.label }}</button></view>
-      <view v-if="tab === 'pending_pay'" class="card">
+      <view v-if="tab === 'pending_pay'" class="driver-scope">
         <button role="button" class="between driver-filter" @click="showDrivers = !showDrivers">
           <text>{{ selectedDriver?.driver_name || '全部司机' }} {{ showDrivers ? '▴' : '▾' }}</text>
           <text class="number">¥{{ money(selectedDriver?.amount_fen ?? pendingTotal) }}</text>
@@ -63,4 +62,4 @@ onReachBottom(() => ledger.value?.next())
     </view>
   </AppShell>
 </template>
-<style scoped>.driver-filter { min-height:44px; width:100%; } .driver-row { width: 100%; }</style>
+<style scoped>.driver-scope { border-bottom:1px solid var(--line); padding:0 0 5px; } .driver-filter { min-height:44px; width:100%; } .driver-row { width: 100%; }</style>

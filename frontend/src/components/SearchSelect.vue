@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import FleetIcon from './FleetIcon.vue'
 import { computed, ref } from 'vue'
+import { expenseIcon } from '../utils/domain'
 import { usePaged } from '../utils/paging'
 
 const props = defineProps<{
@@ -33,7 +35,7 @@ function select(id: number | null, name = '', item?: Record<string, any>) {
 <template>
   <button role="button" class="field-input choose between" :disabled="disabled" @click="toggle">
     <text :class="{ subtle: !modelValue }">{{ selected || (modelValue ? '#' + modelValue : '请选择' + title) }}</text>
-    <uni-icons aria-hidden="true" v-if="!disabled" type="bottom" size="15" color="#6b8074" />
+    <FleetIcon v-if="!disabled" name="chevron-down" :size="15" />
   </button>
   <view v-if="show" class="sheet-overlay" @click="show = false">
     <view class="sheet card stack" @click.stop>
@@ -42,6 +44,7 @@ function select(id: number | null, name = '', item?: Record<string, any>) {
       <scroll-view scroll-y class="sheet-list" @scrolltolower="load(false)">
         <button role="button" v-if="optional" class="choice row" @click="select(null)">清除选择</button>
         <button role="button" v-for="item in items" :key="item.id" class="choice row" @click="select(item.id, item[label], item)">
+          <FleetIcon v-if="endpoint === '/categories'" :name="expenseIcon(item.code)" :size="18" />
           <text class="grow">{{ item[label] }}</text><text v-if="item.driver_name" class="small subtle">{{ item.driver_name }}</text>
         </button>
         <view v-if="error" class="inline-error">{{ error }}</view>

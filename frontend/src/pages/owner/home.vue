@@ -33,7 +33,7 @@ onPullDownRefresh(load)
         </view>
         <view class="statement">
           <view class="between"><text class="title">本月收支</text><button role="button" class="report-link" @click="openPage('owner/analysis')">经营分析 ›</button></view>
-          <view class="statement-total"><text class="subtle">经营结余</text><view class="number balance" :class="{ danger:data.month_balance_fen < 0 }">¥{{ money(data.month_balance_fen) }}</view></view>
+          <view class="statement-total"><text class="subtle">经营结余</text><view class="number money-total balance" :class="{ danger:data.month_balance_fen < 0 }">¥{{ money(data.month_balance_fen) }}</view></view>
           <view class="between row"><text>运输收入</text><text class="number">¥{{ money(data.month_income_fen) }}</text></view>
           <view class="between row"><text>经营费用</text><text class="number">¥{{ money(data.month_expense_fen) }}</text></view>
         </view>
@@ -44,10 +44,10 @@ onPullDownRefresh(load)
 </template>
 <style scoped>
 .work-heading { padding-top:8px; }
-.queue { border-top:2px solid var(--ink); border-bottom:1px solid var(--line); }
+.queue { border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
 .queue-item { width:100%; font-size:16px; min-height:62px; }
 .queue-item .number { font-size:19px; } .arrow,.report-link { color:var(--mark); }
-.statement { background:#f1efe7; padding:14px 18px 6px; margin-top:10px; border-top:3px double var(--ink); }
+.statement { background:#f1efe7; padding:14px 18px 6px; margin-top:10px; border-top:1px solid var(--line); }
 .report-link { min-height:44px; font-size:13px; }
 .statement-total { padding:14px 0 20px; border-bottom:1px solid #c5c6bd; }
 .balance { font-size:clamp(26px,7.2vw,40px); overflow-wrap:anywhere; }

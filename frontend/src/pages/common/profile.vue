@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import FleetIcon from '../../components/FleetIcon.vue'
 import { ref } from 'vue'
 import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import { api } from '../../api/http'
@@ -48,10 +49,10 @@ onPullDownRefresh(refresh)
       <view v-if="error" class="inline-error between"><text>{{ error }}</text><button role="button" class="btn compact" @click="refresh">重试</button></view>
       <view class="card">
         <template v-if="auth.user?.role === 'owner'">
-          <button role="button" v-for="item in ownerLinks" :key="item.kind" class="row profile-row" @click="openPage('common/' + item.page, { kind: item.kind })"><text class="grow strong">{{ item.name }}</text><uni-icons aria-hidden="true" type="right" size="14" color="#6e8578" /></button>
+          <button role="button" v-for="item in ownerLinks" :key="item.kind" class="row profile-row" @click="openPage('common/' + item.page, { kind: item.kind })"><text class="grow strong">{{ item.name }}</text><FleetIcon name="chevron-right" :size="14" /></button>
         </template>
-        <button role="button" class="row profile-row" @click="openPage('common/form', { kind: 'password' })"><text class="grow strong">修改密码</text><uni-icons aria-hidden="true" type="right" size="14" color="#6e8578" /></button>
-        <button role="button" v-if="wechat && auth.user?.role === 'driver'" class="row profile-row" @click="openPage('common/form', { kind: 'wechat' })"><uni-icons aria-hidden="true" type="weixin" size="19" color="#326c53" /><text class="grow strong">{{ auth.user.wechat_bound ? '解绑微信' : '绑定微信' }}</text><uni-icons aria-hidden="true" type="right" size="14" color="#6e8578" /></button>
+        <button role="button" class="row profile-row" @click="openPage('common/form', { kind: 'password' })"><text class="grow strong">修改密码</text><FleetIcon name="chevron-right" :size="14" /></button>
+        <button role="button" v-if="wechat && auth.user?.role === 'driver'" class="row profile-row" @click="openPage('common/form', { kind: 'wechat' })"><uni-icons aria-hidden="true" type="weixin" size="19" color="#326c53" /><text class="grow strong">{{ auth.user.wechat_bound ? '解绑微信' : '绑定微信' }}</text><FleetIcon name="chevron-right" :size="14" /></button>
       </view>
       <button role="button" class="btn outline danger" :disabled="busy" @click="logout">退出登录</button>
     </view>

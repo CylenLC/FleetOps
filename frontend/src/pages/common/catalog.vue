@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import FleetIcon from '../../components/FleetIcon.vue'
 import { computed, ref } from 'vue'
 import { onLoad, onPullDownRefresh, onReachBottom, onShow } from '@dcloudio/uni-app'
 import AppShell from '../../components/AppShell.vue'
 import EmptyState from '../../components/EmptyState.vue'
 import { requireRole } from '../../stores/auth'
-import { openPage } from '../../utils/domain'
+import { expenseIcon, openPage } from '../../utils/domain'
 import { usePaged } from '../../utils/paging'
 
 const kind = ref('drivers')
@@ -29,8 +30,8 @@ function open(id?: number) { openPage(id && kind.value === 'drivers' ? 'common/d
       </view>
       <view class="card">
         <button role="button" v-for="row in items" :key="row.id" class="row catalog-row" @click="open(row.id)">
-          <view class="icon-box"><uni-icons aria-hidden="true" :type="kind === 'categories' ? 'list' : 'person'" size="19" color="#28694f" /></view><view class="row-main"><view class="strong">{{ row.name }}</view><view v-if="kind !== 'categories'" class="small subtle">{{ [row.phone, row.vehicle?.plate || row.username].filter(Boolean).join(' · ') }}</view></view>
-          <text class="pill" :class="row.active ? 'good' : 'wait'">{{ row.active ? '已启用' : '已停用' }}</text><uni-icons aria-hidden="true" type="right" size="14" color="#6e8578" />
+          <FleetIcon :name="kind === 'categories' ? expenseIcon(row.code) : kind === 'drivers' ? 'person' : 'records'" :size="18" /><view class="row-main"><view class="strong">{{ row.name }}</view><view v-if="kind !== 'categories'" class="small subtle">{{ [row.phone, row.vehicle?.plate || row.username].filter(Boolean).join(' · ') }}</view></view>
+          <text class="pill" :class="row.active ? 'good' : 'wait'">{{ row.active ? '已启用' : '已停用' }}</text><FleetIcon name="chevron-right" :size="14" />
         </button>
         <EmptyState :busy="loading" :error="error" :empty="!items.length" @retry="load(!items.length)" />
       </view>

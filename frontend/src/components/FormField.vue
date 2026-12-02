@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import FleetIcon from './FleetIcon.vue'
 import { computed } from 'vue'
 import { businessToday } from '../utils/domain'
 import type { Field } from '../utils/forms'
@@ -18,10 +19,10 @@ function change(event: any) { emit('update:modelValue', options.value[Number(eve
       :endpoint="field.endpoint!" :label-key="field.labelKey" :filters="field.filters" :optional="!field.required" :disabled="disabled"
       @update:model-value="emit('update:modelValue', $event)" @selected="emit('selected', $event)" @picked="emit('picked', $event)" />
     <picker v-else-if="field.type === 'pick'" :range="options" range-key="name" :value="Math.max(index, 0)" :disabled="disabled || !options.length" @change="change">
-      <view class="field-input between" :aria-label="field.label"><text :class="{ subtle: index < 0 }">{{ options[index]?.name || '请选择' + field.label }}</text><uni-icons aria-hidden="true" v-if="!disabled" type="bottom" size="15" color="#6a8174" /></view>
+      <view class="field-input between" :aria-label="field.label"><text :class="{ subtle: index < 0 }">{{ options[index]?.name || '请选择' + field.label }}</text><FleetIcon v-if="!disabled" name="chevron-down" :size="15" /></view>
     </picker>
     <picker v-else-if="field.type === 'date'" mode="date" :value="modelValue || businessToday()" :end="businessToday()" :disabled="disabled" @change="emit('update:modelValue', String($event.detail.value))">
-      <view class="field-input between"><text :class="{ subtle: !modelValue }">{{ modelValue || '选择日期' }}</text><uni-icons aria-hidden="true" type="calendar" size="17" color="#6a8174" /></view>
+      <view class="field-input between"><text :class="{ subtle: !modelValue }">{{ modelValue || '选择日期' }}</text><FleetIcon name="calendar" :size="17" /></view>
     </picker>
     <switch v-else-if="field.type === 'boolean'" :checked="!!modelValue" :disabled="disabled" color="#216b4e" @change="update" />
     <textarea v-else-if="field.type === 'note'" :value="modelValue || ''" :aria-label="field.label" class="field-input" maxlength="2000" :disabled="disabled" :placeholder="field.label" @input="update" />
@@ -31,4 +32,8 @@ function change(event: any) { emit('update:modelValue', options.value[Number(eve
   </view>
 </template>
 
-<style scoped>.amount-entry { display:flex; align-items:baseline; gap:7px; border-bottom:2px solid var(--ink); padding:0 0 8px; font:600 24px var(--digits); } .amount-entry input { flex:1; min-width:0; height:58px; font:600 36px var(--digits); color:var(--ink); }</style>
+<style scoped>
+.amount-entry { display:flex; align-items:center; gap:5px; border-bottom:1px solid var(--line); padding:0 0 4px; font-size:23px; font-weight:500; }
+.amount-entry:focus-within { border-color:var(--mark); }
+.amount-entry input { flex:1; min-width:0; height:52px; font-size:36px; font-weight:550; font-variant-numeric:tabular-nums; color:var(--ink); }
+</style>

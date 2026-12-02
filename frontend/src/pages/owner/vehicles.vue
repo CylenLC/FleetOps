@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import VehicleIdentity from '../../components/VehicleIdentity.vue'
+import FleetIcon from '../../components/FleetIcon.vue'
 import { ref } from 'vue'
 import { onPullDownRefresh, onReachBottom, onShow } from '@dcloudio/uni-app'
 import AppShell from '../../components/AppShell.vue'
 import EmptyState from '../../components/EmptyState.vue'
-import StatusPill from '../../components/StatusPill.vue'
 import { requireRole } from '../../stores/auth'
 import { labels, openPage } from '../../utils/domain'
 import { usePaged } from '../../utils/paging'
@@ -25,12 +26,15 @@ onReachBottom(() => load(false))
         <view class="filters"><button role="button" v-for="key in ['', 'active', 'repair', 'inactive']" :key="key" class="filter" :class="{ selected: status === key }" @click="status = key; load()">{{ labels[key] || '全部' }}</button></view>
       </view>
       <EmptyState :busy="loading" :error="error" :empty="!items.length" message="暂无车辆，点击新增车辆开始建档" @retry="load(!items.length)" />
-      <button role="button" v-for="row in items" :key="row.id" class="card vehicle-row" @click="openPage('common/detail', { kind: 'vehicles', id: row.id })">
-        <view class="grow"><view class="plate">{{ row.plate }}</view><text class="small subtle truncate vehicle-meta">{{ [row.brand, row.model, row.driver_name || '未分配司机'].filter(Boolean).join(' · ') }}</text></view>
-        <StatusPill :value="row.status" /><uni-icons aria-hidden="true" type="right" size="14" color="#6d8276" />
-      </button>
+      <view>
+        <button role="button" v-for="row in items" :key="row.id" class="row vehicle-row" @click="openPage('common/detail', { kind: 'vehicles', id: row.id })">
+          <FleetIcon name="vehicle" :size="20" />
+          <VehicleIdentity class="grow" :plate="row.plate" :brand="row.brand" :model="row.model" :status="row.status" :driver="row.driver_name || '未分配司机'" compact />
+          <FleetIcon name="chevron-right" :size="15" />
+        </button>
+      </view>
       <button role="button" v-if="more && !loading" class="btn" @click="load(false)">加载更多</button>
     </view>
   </AppShell>
 </template>
-<style scoped>.vehicle-row { text-align: left; width: 100%; display: flex; align-items: center; gap: 10px; }.vehicle-meta { margin-top:6px; } .vehicle-row { padding:10px 0 0; } </style>
+<style scoped>.vehicle-row { width:100%; min-height:74px; }</style>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import FleetIcon from '../../components/FleetIcon.vue'
 import { ref } from 'vue'
 import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import { api } from '../../api/http'
@@ -74,7 +75,7 @@ onPullDownRefresh(load)
       <template v-if="data">
         <view class="hero">
           <view class="between hero-caption"><text>期间经营结余</text></view>
-          <view class="hero-money number" :class="{ danger:data.balance_fen < 0 }">¥{{ money(data.balance_fen) }}</view>
+          <view class="hero-money number money-total" :class="{ danger:data.balance_fen < 0 }">¥{{ money(data.balance_fen) }}</view>
           <view class="hero-breakdown">
             <view><view>运输收入</view><text class="number">¥{{ money(data.income_fen) }}</text></view>
             <view><view>经营费用</view><text class="number">¥{{ money(data.expense_fen) }}</text></view>
@@ -98,7 +99,7 @@ onPullDownRefresh(load)
         <view class="card">
           <view class="title">单车经营结余</view>
           <button role="button" v-for="(item, i) in data.rankings" :key="item.vehicle_id" class="row rank" @click="openPage('common/detail', { kind: 'vehicles', id: item.vehicle_id })">
-            <view class="rank-index">{{ Number(i) + 1 }}</view><text class="strong grow">{{ item.plate }}</text><text class="number" :class="item.balance_fen < 0 ? 'danger' : 'accent'">¥{{ money(item.balance_fen) }}</text><uni-icons aria-hidden="true" type="right" size="14" color="#6e8578" />
+            <view class="rank-index">{{ Number(i) + 1 }}</view><text class="strong grow">{{ item.plate }}</text><text class="number" :class="item.balance_fen < 0 ? 'danger' : 'accent'">¥{{ money(item.balance_fen) }}</text><FleetIcon name="chevron-right" :size="14" />
           </button><view v-if="!data.rankings.length" class="empty">暂无车辆</view>
         </view>
       </template>
@@ -116,5 +117,5 @@ onPullDownRefresh(load)
 .hero-breakdown .number { font-size:16px; }
 .category-layout { display:flex; align-items:center; gap:16px; margin-top:12px; }
 .chart-panel { width:40%; } .category-legend { gap:8px; } .rank { width:100%; }
-.rank-index { font-family:var(--digits); color:var(--muted); min-width:24px; }
+.rank-index { font-variant-numeric:tabular-nums; color:var(--muted); min-width:24px; }
 </style>
